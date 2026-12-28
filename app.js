@@ -115,8 +115,29 @@ function signedIn(){
 const screenNames={home:"Home screen",speaker:"Speaker",media:"Media",lights:"Smart lights",weather:"Weather",timers:"Timers",settings:"Settings",youtube:"YouTube",ambient:"Clock",security:"Security"};
 function online(){return !!panel&&Date.now()-Date.parse(panel.last_seen)<22000&&Date.now()-Date.parse(panel.last_seen)>-10000;}
 function state(){return panel?.state||{};}
+let targetCache="",targetOptions=[];
+function chosenLight(){
+ const l=state().light||{},sel=$("light-target");
+ $("target-wrap").hidden=!l.devices;
+ if(!l.devices){targetCache="";return l;}
+ const key=JSON.stringify([panel.id,l.devices,l.groups,l.ids]);
+ if(key!==targetCache){
+  targetCache=key;
+  targetOptions=[["Laptop selection",l.ids],["All lights",Object.keys(l.devices)],...Object.entries(l.groups),...Object.entries(l.devices).map(([id,n])=>[n,[id]])];
+  sel.replaceChildren(...targetOptions.map(([name],i)=>{const o=document.createElement("option");o.value=String(i);o.textContent=name;return o;}));
+  sel.value="0";
+ }
+ const [name,ids]=targetOptions[Number(sel.value)]||targetOptions[0];
+ if(sel.value==="0")return l;
+ const vals=ids.map(i=>l.states[i]).filter(Boolean);
+ const v={...vals[0]};
+ const mixed=vals.some(w=>w.power!==v.power);
+ if(mixed)v.power=false;
+ return {...l,name:name+(mixed?" · Mixed power":""),ids,state:v,connected:!!vals.length};
+}
+$("light-target").addEventListener("change",renderPanel);
 function refreshControls(){
-  const active=online()&&!busy, sp=state().speaker||{}, light=state().light||{}, d=state().display||{}, c=state().security||{};
+  const active=online()&&!busy, sp=state().speaker||{}, light=chosenLight(), d=state().display||{}, c=state().security||{};
   all("[data-action]").forEach(b=>{
     const a=b.dataset.action;let available=active;
     if(a.startsWith("speaker_"))available=available&&sp.connected;
@@ -141,7 +162,7 @@ function renderPanel(){
   $("online-pill").textContent=linked?(online()?"Online":"Offline"):"Not linked";
   $("online-pill").classList.toggle("on",online());
   if(!linked){refreshControls();return;}
-  const s=state(),d=s.display||{},sp=s.speaker||{},light=s.light||{},ls=light.state||{},cam=s.security||{};
+  const s=state(),d=s.display||{},sp=s.speaker||{},light=chosenLight(),ls=light.state||{},cam=s.security||{};
   const connected=online(),display=connected&&d.connected, speaker=connected&&sp.connected,lamp=connected&&light.connected;
   $("display-name").textContent=panel.name;
   $("display-badge").textContent=display?"Connected":"Display offline";
@@ -192,6 +213,7 @@ async function fetchPanels(){
   }catch(e){if(session){renderPanel();feedback("Connection: "+e.message,true);}}finally{refreshing=false;}
 }
 async function send(action,payload={}){
+  if(action.startsWith("light_")&&chosenLight().ids)payload.ids=chosenLight().ids;
   if(busy||!session||!online())return;
   if(action==="open_security"&&!state().security?.cloud_allowed){feedback("Enable cloud camera opening on the laptop first.",true);return;}
   setBusy(true);
@@ -219,7 +241,7 @@ $("volume").addEventListener("change",()=>send("speaker_volume",{value:Number($(
 $("brightness").addEventListener("input",()=>$("brightness-value").textContent=$("brightness").value+"%");
 $("brightness").addEventListener("change",()=>send("light_brightness",{value:Number($("brightness").value)}));
 $("light-color").addEventListener("change",()=>send("light_color",{value:$("light-color").value}));
-$("light-power").addEventListener("click",()=>send("light_power",{value:state().light.state.power!==true}));
+$("light-power").addEventListener("click",()=>send("light_power",{value:chosenLight().state.power!==true}));
 $("refresh-unlinked").addEventListener("click",fetchPanels);
 $("refresh-account").addEventListener("click",fetchPanels);
 $("sign-out").addEventListener("click",async()=>{

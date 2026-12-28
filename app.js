@@ -38,7 +38,7 @@ function adopt(data){
   session={access_token:data.access_token,refresh_token:data.refresh_token,expires:Date.now()+Math.max(1,Number(data.expires_in)||3600)*1000,email:data.user?.email||session?.email||$("email").value};
   save(sessionKey(),session);
 }
-function clearSession(){window.hpDual?.stop();stopWatch();resetSearch();sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
+function clearSession(){catalog.clear();clearPhone();window.hpDual?.stop();stopWatch();resetSearch();sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
 async function refreshToken(force=false){
   if(!session)throw new ApiError("Sign in first.",401);
   if(!force&&session.expires>Date.now()+60000)return session.access_token;
@@ -137,6 +137,7 @@ function chosenLight(){
 }
 $("light-target").addEventListener("change",renderPanel);
 function refreshControls(){
+  youtubeControls();phoneControls();
   const active=online()&&!busy, sp=state().speaker||{}, light=chosenLight(), d=state().display||{}, c=state().security||{};
   all("[data-action]").forEach(b=>{
     const a=b.dataset.action;let available=active;
@@ -147,13 +148,34 @@ function refreshControls(){
     b.disabled=!available;
   });
   $("video-play").disabled=!active||!d.connected||searching;
-  all(".youtube-result").forEach(b=>b.disabled=!active||!d.connected);
+  all(".youtube-result").forEach(b=>b.disabled=!active||!d.connected||searching);
   $("volume").disabled=!active||!sp.connected||typeof sp.volume!=="number";
   $("light-power").disabled=!active||!light.connected||typeof light.state?.power!=="boolean";
   $("brightness").disabled=!active||!light.connected||typeof light.state?.brightness!=="number";
   $("light-color").disabled=!active||!light.connected;
 }
+function renderDiscord(){
+  const d=online()?state().discord:null;
+  const statuses={online:"Connected",off:"Off",connecting:"Connecting",disconnected:"Disconnected",unavailable:"Unavailable","channel unavailable":"Channel unavailable"};
+  const status=!panel?"No laptop selected":!online()?"Laptop offline":
+    Object.hasOwn(statuses,d?.status)?statuses[d.status]:"Not reported";
+  const connected=d?.status==="online";
+  const flag=v=>v===true?"On":v===false?"Off":"—";
+  $("dc-badge").textContent=$("dc-state").textContent=status;
+  $("dc-panel").textContent=panel?.name||"Select a linked laptop.";
+  $("dc-count").textContent=connected&&d.events===true&&Number.isSafeInteger(d.count)&&d.count>=0?String(d.count):"—";
+  $("dc-time").textContent=connected&&d.events===true&&Number.isInteger(d.last)&&d.last>0&&d.last<=Date.now()/1000+60?new Date(d.last*1000).toLocaleString():"—";
+  $("dc-events").textContent=connected?flag(d.events):"—";
+  $("dc-commands").textContent=connected?flag(d.commands):"—";
+  $("dc-dnd").textContent=d?flag(d.dnd):"—";
+  const calls={off:"Off",listening:"Listening",unavailable:"Unavailable","permission required":"Permission required"};
+  $("dc-calls").textContent=Object.hasOwn(calls,d?.calls)?calls[d.calls]:"—";
+  $("dc-actions").hidden=!connected||d.commands!==true;
+  $("dc-guide").textContent=!connected?"Configure the bot on your laptop with Setup-Discord.cmd.":d.commands===true?"Commands are restricted to the configured user and channel.":"Device commands are currently unavailable.";
+}
+$("dc-refresh").onclick=fetchPanels;
 function renderPanel(){
+  renderDiscord();
   const linked=!!panel;
   $("unlinked").hidden=linked||view==="account";
   $("linked-content").hidden=!linked||view==="account";
@@ -191,14 +213,16 @@ function nav(name){
   if(name!=="security")stopWatch();
   if(name!=="media")resetSearch();
   if(name==="security")window.hpDual?.refresh();else window.hpDual?.stop();
+  if(name!=="settings")$("phone-message").textContent="";
   view=name;
   all("[data-view]").forEach(el=>el.hidden=el.dataset.view!==name);
   all(".nav [data-nav]").forEach(b=>{const selected=b.dataset.nav===name;b.classList.toggle("selected",selected);if(selected)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
   renderPanel();window.scrollTo(0,0);
+  if(name==="media"&&!feed&&state().youtube?.popular===true)browse("popular");
 }
 all("[data-nav]").forEach(b=>b.addEventListener("click",()=>nav(b.dataset.nav)));
 $("profile-button").addEventListener("click",()=>nav("account"));
-$("panels").addEventListener("change",()=>{stopWatch();resetSearch();panel=panels.find(p=>p.id===$("panels").value)||null;renderPanel();});
+$("panels").addEventListener("change",()=>{stopWatch();clearPhone();resetSearch();panel=panels.find(p=>p.id===$("panels").value)||null;renderPanel();});
 async function fetchPanels(){
   if(!session||refreshing||document.hidden)return;
   refreshing=true;const generation=sessionGeneration;
@@ -207,7 +231,7 @@ async function fetchPanels(){
     if(generation!==sessionGeneration)return;
     const selected=panel?.id;panels=Array.isArray(rows)?rows:[];
     panel=panels.find(p=>p.id===selected)||panels[0]||null;
-    if(selected&&panel?.id!==selected){stopWatch();resetSearch();}
+    if(selected&&panel?.id!==selected){stopWatch();clearPhone();resetSearch();}
     $("panels").replaceChildren(...panels.map(p=>{const option=document.createElement("option");option.value=p.id;option.textContent=p.name;return option;}));
     if(panel)$("panels").value=panel.id;
     renderPanel();
@@ -254,10 +278,6 @@ setInterval(()=>{if(session&&!document.hidden){renderPanel();fetchPanels();}},50
 // Do not persist or display tokens in email confirmation redirects.
 if(location.hash.includes("access_token=")||location.hash.includes("error=")){history.replaceState(null,"",location.pathname+location.search);feedback("Email confirmation completed or returned. Sign in to continue.");}
 
-let searching=false,searchEpoch=0;
-function resetSearch(){
- searchEpoch++;searching=false;$("youtube-results").replaceChildren();$("youtube-status").textContent="Search by title, or paste a YouTube link to play directly.";
-}
 function youtubeLink(query){
  try{const u=new URL(query);return u.protocol==="https:"&&["youtube.com","www.youtube.com","m.youtube.com","youtu.be"].includes(u.hostname);}catch{return false;}
 }
@@ -273,27 +293,201 @@ function paintResults(items){
  }
  $("youtube-status").textContent=dest.childElementCount?"Select a video to play on HomePanel.":"No matching embeddable videos found.";
 }
-$("video-form").addEventListener("submit",async e=>{
- e.preventDefault();const query=$("video-query").value.trim();
- if(!query||searching||busy||!session||!online())return;
- if(youtubeLink(query)){send("video_play",{query});return;}
- if(query.length>160){feedback("Search titles must be 160 characters or fewer.",true);return;}
- resetSearch();searching=true;refreshControls();const epoch=searchEpoch,id=panel.id;
- $("youtube-status").textContent="Searching YouTube…";
- try{
-  const command=await authorized("/rest/v1/rpc/hp_send",{method:"POST",body:{p_panel:id,p_action:"youtube_search",p_payload:{query}}});
-  if(typeof command!=="string"||!/^[0-9a-f-]{36}$/i.test(command))throw Error("Search was not accepted.");
-  for(let i=0;i<15;i++){
-   await new Promise(r=>setTimeout(r,1500));if(epoch!==searchEpoch||!session||panel?.id!==id)return;
-   const rows=await authorized("/rest/v1/hp_commands?select=status,result,response&id=eq."+encodeURIComponent(command));
-   if(epoch!==searchEpoch||panel?.id!==id)return;
-   const row=rows?.[0];if(row?.status==="error")throw Error(row.result||"Search failed.");
-   if(row?.status==="done"){paintResults(row.response?.items);return;}
+// YouTube pages stay in memory and are isolated by account, display and query.
+const catalog=new Map(), TTL=15*60*1000, PAGE=5;
+let searching=false,searchEpoch=0,feed=null,pageIndex=0;
+function resetSearch(){
+  searchEpoch++;searching=false;feed=null;pageIndex=0;
+  $("youtube-results").replaceChildren();$("page-numbers").replaceChildren();
+  $("yt-pages").hidden=true;$("video-query").value="";
+  $("youtube-status").textContent="Search by title, or paste a YouTube link to play directly.";
+}
+function catalogKey(mode,query){
+  return JSON.stringify([sessionGeneration,session?.email,panel?.id,mode,query]);
+}
+function youtubeControls(){
+  const ready=!!session&&online()&&!!state().display?.connected&&!busy;
+  const popular=state().youtube?.popular===true;
+  $("yt-popular").disabled=!ready||!popular||searching;
+  $("yt-popular").setAttribute("aria-pressed",String(feed?.mode==="popular"));
+  $("yt-support").textContent=!panel?"Link a laptop to browse videos.":!online()?"Laptop offline.":!popular?"Popular videos require laptop support. Search and direct links are still available.":"Recommendations use YouTube’s popular chart.";
+  $("yt-prev").disabled=!ready||searching||pageIndex===0;
+  $("yt-jump").disabled=!ready||searching||!feed;
+  if(!searching)$("yt-jump").value=String(pageIndex+1);
+  $("yt-next").disabled=!ready||searching||!feed||(feed.items.length<=(pageIndex+1)*PAGE&&!feed.next);
+  for(const b of $("page-numbers").children)b.disabled=!ready||searching||b.dataset.current==="true";
+  $("youtube-results").setAttribute("aria-busy",String(searching));
+  $("yt-playing").textContent=online()&&state().display?.video_open?"Playing on laptop · "+(state().display.title||"YouTube"):"";
+}
+function showPages(direction){
+  const count=Math.ceil(feed.items.length/PAGE);
+  const start=pageIndex*PAGE;
+  paintResults(feed.items.slice(start,start+PAGE));
+  const results=$("youtube-results");
+  if(count){
+    $("youtube-status").textContent=(feed.mode==="popular"?"Popular on YouTube":"Results for “"+feed.query+"”")+" · Page "+(pageIndex+1);
+    if(direction&&results.animate&&!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+      results.animate([{transform:"translateX("+direction*32+"px)",opacity:.3},{transform:"translateX(0)",opacity:1}],{duration:240,easing:"ease-out"});
   }
-  throw Error("Search timed out. Check the laptop connection and YouTube API key.");
- }catch(e){if(epoch===searchEpoch)$("youtube-status").textContent=e.message;}
- finally{if(epoch===searchEpoch){searching=false;refreshControls();}}
+  $("yt-pages").hidden=!count;
+  const numbers=$("page-numbers");numbers.replaceChildren();
+  const reachable=count+(feed.next?1:0);
+  const jump=$("yt-jump");jump.replaceChildren();
+  for(let i=1;i<=reachable;i++){
+    const opt=document.createElement("option");
+    opt.value=String(i);opt.textContent="Page "+i+(i>count?" · load":"");jump.append(opt);
+  }
+  jump.value=String(pageIndex+1);
+  const first=Math.max(0,Math.min(pageIndex-1,reachable-3));
+  for(let i=first;i<Math.min(reachable,first+3);i++){
+    const b=document.createElement("button");b.type="button";b.textContent=String(i+1);
+    b.dataset.current=String(i===pageIndex);b.setAttribute("aria-label","Page "+(i+1));
+    if(i===pageIndex)b.setAttribute("aria-current","page");
+    b.onclick=()=>browse(feed.mode,feed.query,i);numbers.append(b);
+  }
+  youtubeControls();
+}
+async function readPage(source,epoch){
+  const valid=()=>searchEpoch===epoch&&!!session&&panel?.id===source.panel;
+  const payload=source.mode==="popular"?{mode:"popular",query:""}:{query:source.query};
+  if(source.next)payload.pageToken=source.next;
+  const command=await authorized("/rest/v1/rpc/hp_send",{method:"POST",body:{p_panel:source.panel,p_action:"youtube_search",p_payload:payload}});
+  if(typeof command!=="string"||!/^[0-9a-f-]{36}$/i.test(command))throw Error("Search was not accepted.");
+  for(let i=0;i<15&&valid();i++){
+    await new Promise(r=>setTimeout(r,1500));
+    if(!valid())return;
+    const rows=await authorized("/rest/v1/hp_commands?select=status,response&id=eq."+encodeURIComponent(command));
+    if(!valid())return;
+    const row=rows?.[0];
+    if(row?.status==="error")throw Error("The laptop could not load YouTube. Check its API configuration or quota.");
+    if(row?.status==="done"){
+      if(row.response?.configured===false)throw Error("Configure YouTube on the laptop first.");
+      if(!Array.isArray(row.response?.items))throw Error("This laptop returned an unsupported YouTube response.");
+      return row.response;
+    }
+  }
+  if(valid())throw Error("YouTube request timed out. Check the laptop connection.");
+}
+async function browse(mode,query="",target=0){
+  if(!session||!online()||busy||!state().display?.connected||target<0)return;
+  if(mode==="popular"&&state().youtube?.popular!==true)return;
+  const epoch=++searchEpoch,key=catalogKey(mode,query),now=Date.now();
+  for(const [k,v] of catalog)if(now-v.created>=TTL)catalog.delete(k);
+  let source=catalog.get(key);
+  const old=feed===source?pageIndex:0;
+  if(!source){
+    target=0;
+    source={mode,query,panel:panel.id,created:now,items:[],ids:new Set(),tokens:new Set(),next:"",loaded:false};
+    if(catalog.size>=20)catalog.delete(catalog.keys().next().value);
+    catalog.set(key,source);
+  }
+  if(feed!==source){
+    feed=source;pageIndex=0;$("youtube-results").replaceChildren();$("yt-pages").hidden=true;
+  }
+  searching=true;refreshControls();$("youtube-status").textContent="Loading videos…";
+  try{
+    let requests=0;
+    while(source.items.length<(target+1)*PAGE&&(!source.loaded||source.next)){
+      if(++requests>6)throw Error("Too few new videos. Try loading this page again.");
+      const data=await readPage(source,epoch);
+      if(epoch!==searchEpoch||!data)return;
+      source.loaded=true;
+      for(const item of data.items){
+        if(typeof item?.id!=="string"||!/^[A-Za-z0-9_-]{11}$/.test(item.id)||source.ids.has(item.id))continue;
+        source.ids.add(item.id);
+        source.items.push({id:item.id,title:String(item.title||"YouTube video"),channel:String(item.channel||"")});
+      }
+      const token=data.nextPageToken;
+      source.next=typeof token==="string"&&token.length<=1024&&!source.tokens.has(token)?token:"";
+      if(source.next)source.tokens.add(source.next);
+    }
+    pageIndex=Math.max(0,Math.min(target,Math.ceil(source.items.length/PAGE)-1));
+    showPages(Math.sign(pageIndex-old));
+    if(pageIndex<target)$("youtube-status").textContent="End of results · Page "+(pageIndex+1);
+  }catch(e){
+    if(epoch===searchEpoch){
+      if(!source.loaded)catalog.delete(key);
+      $("youtube-status").textContent=e.message;
+    }
+  }finally{if(epoch===searchEpoch){searching=false;refreshControls();}}
+}
+$("yt-jump").onchange=()=>{
+  const index=Number($("yt-jump").value)-1;
+  if(feed&&!searching&&Number.isInteger(index)&&index>=0&&index<$("yt-jump").children.length)
+    return browse(feed.mode,feed.query,index);
+};
+$("yt-prev").onclick=()=>browse(feed.mode,feed.query,pageIndex-1);
+$("yt-next").onclick=()=>browse(feed.mode,feed.query,pageIndex+1);
+$("yt-popular").onclick=()=>{ $("video-query").value="";return browse("popular"); };
+$("video-form").addEventListener("submit",e=>{
+  e.preventDefault();const query=$("video-query").value.trim();
+  if(!query||busy||!session||!online()||!state().display?.connected)return;
+  if(youtubeLink(query)){send("video_play",{query});return;}
+  if(query.length>160){feedback("Search titles must be 160 characters or fewer.",true);return;}
+  return browse("search",query,0);
 });
+
+// Only explicit, typed preferences are allowed on the wire.
+const phoneKeys=["calls","ringtone","volume","snapchat","messenger"];
+let phonePending=null;
+function phoneSupported(key,phone=state().phone_link){
+  if(!phoneKeys.includes(key)||!Array.isArray(phone?.supported)||!phone.supported.includes(key))return false;
+  const current=phone.settings?.[key];
+  return key==="volume"?Number.isInteger(current)&&current>=0&&current<=100:typeof current==="boolean";
+}
+function phoneControls(){
+  const phone=state().phone_link;
+  const ready=!!session&&online();
+  const available=phoneKeys.some(k=>phoneSupported(k));
+  $("phone-status").textContent=!panel?"No laptop selected":!ready?"Laptop offline":!available?"This laptop has not reported Phone Link settings.":phone.connected===true?"Phone Link connected":phone.connected===false?"Phone Link disconnected":"Phone Link connection unknown";
+  $("settings-device").textContent=panel?.name||"No display selected";
+  for(const k of phoneKeys){
+    const input=$("phone-"+k),ok=phoneSupported(k);
+    input.disabled=!ready||!ok||busy||!!phonePending;
+    if(k==="volume"){
+      if(input.disabled||document.activeElement!==input){
+        input.value=ok?phone.settings[k]:0;
+        $("phone-level").textContent=ok?phone.settings[k]+"%":"—";
+      }
+    }else input.checked=ok&&phone.settings[k];
+    $("support-"+k).textContent=!ok?"Unavailable":"";
+  }
+}
+async function setPhone(key,value){
+  if(!session||!online()||busy||phonePending||!phoneSupported(key))return phoneControls();
+  if(key==="volume"?(!Number.isInteger(value)||value<0||value>100):typeof value!=="boolean")return phoneControls();
+  const pending=phonePending={panel:panel.id,generation:sessionGeneration};
+  const valid=()=>phonePending===pending&&session&&pending.panel===panel?.id&&pending.generation===sessionGeneration;
+  const message=$("phone-message");
+  message.textContent="Waiting for laptop confirmation…";phoneControls();
+  try{
+    const command=await authorized("/rest/v1/rpc/hp_send",{method:"POST",body:{p_panel:pending.panel,p_action:"phone_link_settings",p_payload:{key,value}}});
+    if(!/^[0-9a-f-]{36}$/i.test(command))throw Error();
+    for(let i=0;i<10&&valid();i++){
+      await new Promise(r=>setTimeout(r,1500));
+      if(!valid())return;
+      const rows=await authorized("/rest/v1/hp_commands?select=status&id=eq."+encodeURIComponent(command));
+      if(!valid())return;
+      if(rows?.[0]?.status==="error")throw Error();
+      if(rows?.[0]?.status==="done"){
+        await fetchPanels();
+        if(!valid())return;
+        if(phoneSupported(key)&&state().phone_link.settings[key]===value){
+          message.textContent="Confirmed by the laptop.";return;
+        }
+      }
+    }
+    if(valid())message.textContent="Change not confirmed. Refresh to check the laptop.";
+  }catch{if(valid())message.textContent="Could not confirm this preference. Check laptop and database support.";}
+  finally{if(phonePending===pending){phonePending=null;phoneControls();}}
+}
+for(const key of phoneKeys){
+  const input=$("phone-"+key);
+  input.addEventListener("change",()=>setPhone(key,key==="volume"?Number(input.value):input.checked));
+}
+$("phone-volume").addEventListener("input",()=>{$("phone-level").textContent=$("phone-volume").value+"%";});
+$("phone-refresh").onclick=fetchPanels;
+function clearPhone(){phonePending=null;$("phone-message").textContent="";}
 
 const SOURCES=["laptop","pc"];
 const STUN={urls:"stun:stun.l.google.com:19302"};

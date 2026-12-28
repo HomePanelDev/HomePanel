@@ -45,7 +45,7 @@
         <div class="section-heading"><h2>Devices</h2><button class="text-button" data-nav="devices">All devices ›</button></div>
         <div class="device-grid"><button class="device-card" data-nav="devices"><span class="device-icon speaker-icon">◖))</span><span class="device-title" id="home-speaker-name">Speaker</span><small id="home-speaker-state">Not connected</small></button><button class="device-card" data-nav="devices"><span class="device-icon light-icon">✳</span><span class="device-title" id="home-light-name">Light</span><small id="home-light-state">Not connected</small></button></div>
         <div class="section-heading"><h2>Quick actions</h2></div>
-        <div class="action-grid"><button data-nav="media" class="quick-action"><span>▶</span>Send video</button><button data-nav="security" class="quick-action"><span>◉</span>Security</button></div>
+        <button class="dc-shortcut" data-nav="discord"><strong>Discord</strong><span id="dc-badge">Not reported</span><b aria-hidden="true">›</b></button><div class="action-grid"><button data-nav="media" class="quick-action"><span>▶</span>YouTube</button><button data-nav="security" class="quick-action"><span>◉</span>Security</button></div>
       </section>
       <section data-view="devices" class="view" hidden>
         <div class="section-heading"><h2>Devices</h2></div>
@@ -53,17 +53,72 @@
         <article class="card device-detail"><div class="device-heading"><span class="device-icon light-icon">✳</span><div><h2 id="light-name">Govee light</h2><p id="light-status">Not connected</p></div><button id="light-power" class="power" aria-label="Toggle light power" disabled>⏻</button></div><label id="target-wrap" hidden>Control<select id="light-target"></select></label><div class="row"><label for="brightness">Brightness</label><strong id="brightness-value">—</strong></div><input id="brightness" type="range" min="1" max="100" disabled><div class="row color-row"><label for="light-color">Light color</label><input id="light-color" type="color" value="#ffffff" disabled></div><p class="hint">Status updates when the light reports a change. Save groups on your laptop.</p></article>
       </section>
       <section data-view="media" class="view" hidden>
-        <div class="section-heading"><h2>YouTube</h2></div><article class="card media-card"><span class="device-icon video-icon">▶</span><h2>Search YouTube</h2><form id="video-form"><label for="video-query">Search or paste a video link</label><input id="video-query" type="search" maxlength="400" required placeholder="Search YouTube…"><button id="video-play" class="primary">Search</button></form><p id="youtube-status" class="hint" aria-live="polite">Search by title, or paste a YouTube link to play directly.</p><div id="youtube-results" class="youtube-results"></div><button class="secondary full" data-action="video_stop">Stop &amp; return home</button><p class="hint">Search uses the YouTube Data API key saved in your laptop’s settings.</p></article>
+        <div class="section-heading"><h2>YouTube</h2><button class="secondary" type="button" id="yt-popular" disabled>Popular</button></div>
+        <article class="card media-card">
+          <form id="video-form"><label for="video-query">Search or paste a video link</label>
+            <div class="yt-search"><input id="video-query" type="search" maxlength="400" required enterkeyhint="search" placeholder="Search YouTube…"><button id="video-play" class="primary">Search</button></div>
+          </form>
+          <p id="yt-support" class="hint"></p>
+          <p id="youtube-status" aria-live="polite" role="status">Select Popular or search by title.</p>
+          <div class="yt-clip"><div id="youtube-results" class="youtube-results"></div></div>
+          <nav id="yt-pages" aria-label="YouTube pages" hidden><button id="yt-prev" aria-label="Previous page">Previous</button><div id="page-numbers"></div><button id="yt-next" aria-label="Next page">Next</button><label class="yt-jump">Go to page<select id="yt-jump" aria-label="Choose YouTube page"></select></label></nav>
+          <p class="hint">Browsing keeps your laptop playing. Select a video to play it there.</p>
+          <p id="yt-playing" aria-live="polite"></p>
+          <button class="secondary full" data-action="video_stop">Stop &amp; return home</button>
+        </article>
       </section>
       <section data-view="security" class="view" hidden>
         <div class="section-heading"><h2>Security</h2></div>
         <article class="card security-card"><div class="security-heading"><span class="device-icon security-icon">◉</span><div><h2>Camera status</h2><p id="camera-status">Cameras off</p></div></div><div class="camera-row"><div><strong>Laptop webcam</strong><small id="laptop-camera-state">Off</small></div><span id="laptop-camera-dot" class="status-dot"></span></div><div class="camera-row"><div><strong>Main PC webcam</strong><small id="pc-camera-state">Not linked</small></div><span id="pc-camera-dot" class="status-dot"></span></div><div class="live-feeds"><button id="watch-cameras" class="secondary full">Watch live cameras</button><p id="relay-status" aria-live="polite">Remote viewing is off.</p><figure class="feed"><figcaption>Laptop camera</figcaption><video id="feed-laptop" autoplay playsinline muted hidden></video><p id="empty-laptop">Not connected</p><p id="sound-laptop" class="hint">Audio off</p><div class="camera-actions"><button class="secondary" data-mute="laptop" disabled>Unmute</button><button class="secondary" data-talk="laptop" disabled>Talk</button><button class="secondary" data-enlarge="laptop" disabled>Enlarge</button></div></figure><figure class="feed"><figcaption>Main PC camera</figcaption><video id="feed-pc" autoplay playsinline muted hidden></video><p id="empty-pc">Not connected</p><p id="sound-pc" class="hint">Audio off</p><div class="camera-actions"><button class="secondary" data-mute="pc" disabled>Unmute</button><button class="secondary" data-talk="pc" disabled>Talk</button><button class="secondary" data-enlarge="pc" disabled>Enlarge</button></div></figure></div><dialog id="camera-dialog"><button id="close-camera-dialog" class="secondary full">Close</button><video id="large-camera" autoplay playsinline muted></video></dialog><button class="primary full" data-action="open_security" id="camera-open">Open cameras on laptop</button><button class="secondary full" data-action="stop_security">Turn cameras off</button><p class="hint">Open cameras on the laptop first, then watch. Remote audio and Talk require permission on each computer. Both feeds start muted. Direct connections may fail on some networks.</p></article>
       </section>
     </div>
+    <section data-view="discord" class="view" hidden>
+      <div class="section-heading"><h2>Discord</h2><button class="text-button" id="dc-refresh">Refresh</button></div>
+      <article class="card dc-summary">
+        <span class="small-label">LAPTOP BOT</span>
+        <h2 id="dc-state" role="status">Not reported</h2>
+        <p id="dc-panel"></p>
+        <dl class="dc-stats">
+          <div><dt>Channel posts this session</dt><dd id="dc-count">—</dd></div>
+          <div><dt>Last activity</dt><dd id="dc-time">—</dd></div>
+          <div><dt>Channel alerts</dt><dd id="dc-events">—</dd></div>
+          <div><dt>Incoming call alerts</dt><dd id="dc-calls">—</dd></div>
+          <div><dt>Do Not Disturb</dt><dd id="dc-dnd">—</dd></div>
+          <div><dt>Device commands</dt><dd id="dc-commands">—</dd></div>
+        </dl>
+        <p>HomePanel shows counts only. Messages, caller names and account IDs stay out of this feed.</p>
+      </article>
+      <article class="card"><h2>Use Discord</h2>
+        <p id="dc-guide">Configure the bot on your laptop with Setup-Discord.cmd.</p>
+        <div id="dc-actions" hidden>
+          <p>Type <strong>/homepanel</strong> in the authorized channel and select an action.</p>
+          <dl class="dc-stats"><div><dt>Lights</dt><dd>on, off or brightness 1–100</dd></div>
+          <div><dt>Speaker</dt><dd>pause, resume or stop</dd></div>
+          <div><dt>YouTube</dt><dd>11-character video ID</dd></div>
+          <div><dt>Alerts</dt><dd>quiet or alerts</dd></div></dl>
+        </div>
+        <a class="dc-open" href="https://discord.com/channels/@me" target="_blank" rel="noopener noreferrer">Open Discord ↗</a>
+      </article>
+      <button class="secondary full" data-nav="home">Back to home</button>
+    </section>
+    <section data-view="settings" class="view" hidden>
+      <button class="secondary full" data-nav="discord">Discord activity and commands →</button>
+      <div class="section-heading"><h2>Settings</h2><button class="text-button" id="phone-refresh">Refresh</button></div>
+      <article class="card"><span class="small-label">COMPATIBILITY</span><h2>HomePanel 3.9</h2>
+      <p>Features depend on support reported by the selected laptop.</p><strong id="settings-device"></strong></article>
+      <article class="card"><h2>Phone Link</h2><p id="phone-status" role="status"></p><label class="preference pref-calls"><span>Incoming call notifications<small id="support-calls"></small></span><input disabled id="phone-calls" type="checkbox" role="switch"></label>
+<label class="preference pref-ringtone"><span>Play ringtone<small id="support-ringtone"></small></span><input disabled id="phone-ringtone" type="checkbox" role="switch"></label>
+<label class="preference pref-volume"><span>Ringtone volume<small id="support-volume"></small></span><output for="phone-volume" id="phone-level">—</output><input disabled id="phone-volume" type="range" min="0" max="100" step="1"></label>
+<label class="preference pref-snapchat"><span>Snapchat notifications<small id="support-snapchat"></small></span><input disabled id="phone-snapchat" type="checkbox" role="switch"></label>
+<label class="preference pref-messenger"><span>Messenger notifications<small id="support-messenger"></small></span><input disabled id="phone-messenger" type="checkbox" role="switch"></label>
+
+      <p id="phone-message" aria-live="polite"></p><p class="hint">Only preferences sync. Caller details, phone numbers and messages stay on the laptop.</p></article>
+      <button class="secondary full" data-nav="account">Account &amp; pairing</button></section>
     <section data-view="account" class="view" hidden><div class="section-heading"><h2>Account</h2></div><article class="card"><h2 id="account-email">Your account</h2><p>All laptops signed in with this account appear automatically.</p><p id="account-project" class="hint"></p><button id="refresh-account" class="secondary full">Refresh devices</button><button id="sign-out" class="secondary full">Sign out</button></article><p class="hint">Add HomePanel to your iPhone Home Screen from Safari’s Share menu.</p></section>
-    <nav id="nav" class="nav" aria-label="HomePanel navigation"><button data-nav="home" class="selected"><span>⌂</span>Home</button><button data-nav="devices"><span>▦</span>Devices</button><button data-nav="media"><span>▶</span>Send video</button><button data-nav="security"><span>◉</span>Security</button></nav>
+    <nav id="nav" class="nav" aria-label="HomePanel navigation"><button data-nav="home" class="selected"><span>⌂</span>Home</button><button data-nav="devices"><span>▦</span>Devices</button><button data-nav="media"><span>▶</span>YouTube</button><button data-nav="security"><span>◉</span>Security</button><button data-nav="settings"><span>⚙</span>Settings</button></nav>
   </section>
   <div id="feedback" role="status" aria-live="polite" hidden></div>
 </main>
 </body>
 </html>
+

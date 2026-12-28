@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
 <script defer src="cloud-config.js"></script><script defer src="app.js"></script>
-</head>
+<script defer src="dual.js"></script></head>
 <body>
 <main class="shell">
   <header class="top"><div class="brand"><img src="app-icon-192.webp" alt="" width="44" height="44"><div><strong>HomePanel</strong><small id="header-sub">Your connected home</small></div></div><button id="profile-button" class="avatar" aria-label="Account" hidden>H</button></header>
@@ -34,7 +34,12 @@
     <div class="home-selector"><div><span class="small-label">YOUR HOME</span><h1 id="home-name">My home</h1></div><span class="online-pill" id="online-pill">Connecting</span></div>
     <div class="panel-select" id="panel-select-wrap" hidden><label for="panels">Linked displays</label><select id="panels"></select></div>
     <section class="empty card" id="unlinked" hidden><h2>No linked displays yet</h2><p>Open Settings on your laptop, find HomePanel account, and sign in with this same email and password. Your display will show up automatically.</p><button id="refresh-unlinked" class="secondary">Refresh</button></section>
-    <div id="linked-content" hidden>
+    <div data-view="security" hidden><section id="dual"><h2>Live cameras</h2>
+<div class="dual-bar"><button id="dual-watch">Watch both</button><button id="dual-stop">Stop viewing</button><button id="dual-refresh">Refresh</button></div>
+<p id="dual-message" role="status">Checking cameras…</p><div class="dual-grid"><article><h3>Laptop camera</h3><select id="dual-laptop-id" aria-label="Laptop camera"></select>
+<video id="dual-laptop" autoplay muted playsinline controls></video><span id="dual-laptop-state" role="status">Off</span></article><article><h3>Main PC camera</h3><select id="dual-pc-id" aria-label="Main PC camera"></select>
+<video id="dual-pc" autoplay muted playsinline controls></video><span id="dual-pc-state" role="status">Off</span></article></div>
+<div class="dual-bar"><button id="dual-share">Share laptop camera</button><span id="dual-sharing" role="status">Sharing off</span></div></section></div><div id="linked-content" hidden>
       <section data-view="home" class="view">
         <article class="display-feature"><div class="feature-top"><div class="display-glyph"><span></span><span></span><span></span><span></span></div><span id="display-badge" class="feature-status">Waiting</span></div><div><p class="small-label">HOME DISPLAY</p><h2 id="display-name">HomePanel laptop</h2><p id="display-now">Home screen</p></div><button class="feature-action" data-action="display_home">Return home <span>↗</span></button></article>
         <div class="section-heading"><h2>Devices</h2><button class="text-button" data-nav="devices">All devices ›</button></div>

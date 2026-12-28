@@ -22,11 +22,11 @@ function feedback(message,error=false){
 function screen(name){for(const id of ["setup","auth","dashboard"])$(id==="dashboard"?id:id+"-screen").hidden=id!==name;$("profile-button").hidden=name!=="dashboard";}
 function setBusy(on){busy=on;$("auth-submit").disabled=on;refreshControls();}
 class ApiError extends Error{constructor(message,status){super(message);this.status=status;}}
-async function api(path,{method="GET",body,token}={}){
+async function api(path,{method="GET",body,token,representation=false}={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
   try{
     const headers={"apikey":config.key,"Accept":"application/json","Content-Type":"application/json"};
-    if(token)headers.Authorization="Bearer "+token;
+    if(representation)headers.Prefer="return=representation";if(token)headers.Authorization="Bearer "+token;
     const r=await fetch(config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:controller.signal,redirect:"error",cache:"no-store"});
     const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{}
     if(!r.ok)throw new ApiError(data?.msg||data?.message||data?.error_description||"Cloud request failed.",r.status);
@@ -38,7 +38,7 @@ function adopt(data){
   session={access_token:data.access_token,refresh_token:data.refresh_token,expires:Date.now()+Math.max(1,Number(data.expires_in)||3600)*1000,email:data.user?.email||session?.email||$("email").value};
   save(sessionKey(),session);
 }
-function clearSession(){stopWatch();resetSearch();sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
+function clearSession(){window.hpDual?.stop();stopWatch();resetSearch();sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
 async function refreshToken(force=false){
   if(!session)throw new ApiError("Sign in first.",401);
   if(!force&&session.expires>Date.now()+60000)return session.access_token;
@@ -190,6 +190,7 @@ function renderPanel(){
 function nav(name){
   if(name!=="security")stopWatch();
   if(name!=="media")resetSearch();
+  if(name==="security")window.hpDual?.refresh();else window.hpDual?.stop();
   view=name;
   all("[data-view]").forEach(el=>el.hidden=el.dataset.view!==name);
   all(".nav [data-nav]").forEach(b=>{const selected=b.dataset.nav===name;b.classList.toggle("selected",selected);if(selected)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});

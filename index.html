@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101d25">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>HomePanel · My home</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="app-icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<script defer src="cloud-config.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<main class="shell">
+  <header class="top"><div class="brand"><img src="app-icon-192.png" alt="" width="44" height="44"><div><strong>HomePanel</strong><small id="header-sub">Your connected home</small></div></div><button id="profile-button" class="avatar" aria-label="Account" hidden>H</button></header>
+  <section id="setup-screen" class="auth-panel" hidden>
+    <h1>Connect your project</h1><p>Enter your Supabase project's public connection details. These are not your account password.</p>
+    <form id="setup-form"><label>Project URL<input id="project-url" type="url" placeholder="https://your-project.supabase.co" required></label><label>Publishable key<input id="public-key" placeholder="sb_publishable_…" autocomplete="off" required></label><button class="primary" type="submit">Continue</button></form>
+    <p class="hint">First-time setup: run setup.sql in the Supabase SQL Editor. You can put these values in cloud-config.js to configure the website for every phone.</p>
+  </section>
+  <section id="auth-screen" class="auth-panel" hidden>
+    <div class="auth-graphic" aria-hidden="true"><div class="auth-device"><i></i><i></i><i></i><i></i></div></div>
+    <h1 id="auth-title">Welcome home.</h1><p id="auth-description">Sign in to link your HomePanel display and devices.</p>
+    <form id="auth-form"><label>Email<input id="email" type="email" required autocomplete="username" placeholder="you@example.com"></label><label>Password<input id="password" type="password" required autocomplete="current-password" minlength="8" maxlength="256" placeholder="Your password"></label><button id="auth-submit" class="primary" type="submit">Sign in</button></form>
+    <button id="auth-toggle" class="text-button">Create an account</button><button id="change-project" class="text-button muted">Change cloud project</button>
+    <p class="hint">Your account is managed by your Supabase project. HomePanel never stores your password in the website files.</p>
+  </section>
+  <section id="dashboard" hidden>
+    <div class="home-selector"><div><span class="small-label">YOUR HOME</span><h1 id="home-name">My home</h1></div><span class="online-pill" id="online-pill">Connecting</span></div>
+    <div class="panel-select" id="panel-select-wrap" hidden><label for="panels">Linked displays</label><select id="panels"></select></div>
+    <section class="empty card" id="unlinked" hidden><h2>No linked displays yet</h2><p>Open Settings on your laptop, find HomePanel account, and sign in with this same email and password. Your display will show up automatically.</p><button id="refresh-unlinked" class="secondary">Refresh</button></section>
+    <div id="linked-content" hidden>
+      <section data-view="home" class="view">
+        <article class="display-feature"><div class="feature-top"><div class="display-glyph"><span></span><span></span><span></span><span></span></div><span id="display-badge" class="feature-status">Waiting</span></div><div><p class="small-label">HOME DISPLAY</p><h2 id="display-name">HomePanel laptop</h2><p id="display-now">Home screen</p></div><button class="feature-action" data-action="display_home">Return home <span>↗</span></button></article>
+        <div class="section-heading"><h2>Devices</h2><button class="text-button" data-nav="devices">All devices ›</button></div>
+        <div class="device-grid"><button class="device-card" data-nav="devices"><span class="device-icon speaker-icon">◖))</span><span class="device-title" id="home-speaker-name">Speaker</span><small id="home-speaker-state">Not connected</small></button><button class="device-card" data-nav="devices"><span class="device-icon light-icon">✳</span><span class="device-title" id="home-light-name">Light</span><small id="home-light-state">Not connected</small></button></div>
+        <div class="section-heading"><h2>Quick actions</h2></div>
+        <div class="action-grid"><button data-nav="media" class="quick-action"><span>▶</span>Send video</button><button data-nav="security" class="quick-action"><span>◉</span>Security</button></div>
+      </section>
+      <section data-view="devices" class="view" hidden>
+        <div class="section-heading"><h2>Devices</h2></div>
+        <article class="card device-detail"><div class="device-heading"><span class="device-icon speaker-icon">◖))</span><div><h2 id="speaker-name">Speaker</h2><p id="speaker-status">Offline</p></div></div><p id="speaker-track" class="track"></p><div class="row"><label for="volume">Volume</label><strong id="volume-value">—</strong></div><input id="volume" type="range" min="0" max="100" disabled><div class="button-grid"><button class="secondary" id="mute" data-action="speaker_mute">Mute</button><button class="secondary" data-action="speaker_play">Play</button><button class="secondary" data-action="speaker_pause">Pause</button><button class="secondary" data-action="speaker_stop">Stop</button></div></article>
+        <article class="card device-detail"><div class="device-heading"><span class="device-icon light-icon">✳</span><div><h2 id="light-name">Govee light</h2><p id="light-status">Not connected</p></div><button id="light-power" class="power" aria-label="Toggle light power" disabled>⏻</button></div><div class="row"><label for="brightness">Brightness</label><strong id="brightness-value">—</strong></div><input id="brightness" type="range" min="1" max="100" disabled><div class="row color-row"><label for="light-color">Light color</label><input id="light-color" type="color" value="#ffffff" disabled></div><p class="hint">Requires a connected Govee LAN light. Status updates after the light responds.</p></article>
+      </section>
+      <section data-view="media" class="view" hidden>
+        <div class="section-heading"><h2>Media</h2></div><article class="card media-card"><span class="device-icon video-icon">▶</span><h2>Send YouTube video</h2><p>Paste a link or video title to play on your laptop display.</p><form id="video-form"><label for="video-query">Video link or title</label><input id="video-query" maxlength="400" required placeholder="https://youtu.be/…"><button id="video-play" class="primary">Play on HomePanel</button></form><button class="secondary full" data-action="video_stop">Stop & return home</button><p class="hint">Title search requires your YouTube API key configured on the laptop. Links work without a search key.</p></article>
+      </section>
+      <section data-view="security" class="view" hidden>
+        <div class="section-heading"><h2>Security</h2></div>
+        <article class="card security-card"><div class="security-heading"><span class="device-icon security-icon">◉</span><div><h2>Camera status</h2><p id="camera-status">Cameras off</p></div></div><div class="camera-row"><div><strong>Laptop webcam</strong><small id="laptop-camera-state">Off</small></div><span id="laptop-camera-dot" class="status-dot"></span></div><div class="camera-row"><div><strong>Main PC webcam</strong><small id="pc-camera-state">Not linked</small></div><span id="pc-camera-dot" class="status-dot"></span></div><button class="primary full" data-action="open_security" id="camera-open">Open cameras on laptop</button><button class="secondary full" data-action="stop_security">Turn cameras off</button><p class="hint">Opening cameras requires explicit permission in the laptop’s cloud account settings. This version shows status and controls only; it never uploads camera footage.</p></article>
+      </section>
+    </div>
+    <section data-view="account" class="view" hidden><div class="section-heading"><h2>Account</h2></div><article class="card"><h2 id="account-email">Your account</h2><p>All laptops signed in with this account appear automatically.</p><p id="account-project" class="hint"></p><button id="refresh-account" class="secondary full">Refresh devices</button><button id="sign-out" class="secondary full">Sign out</button></article><p class="hint">Add HomePanel to your iPhone Home Screen from Safari’s Share menu.</p></section>
+    <nav id="nav" class="nav" aria-label="HomePanel navigation"><button data-nav="home" class="selected"><span>⌂</span>Home</button><button data-nav="devices"><span>▦</span>Devices</button><button data-nav="media"><span>▶</span>Media</button><button data-nav="security"><span>◉</span>Security</button></nav>
+  </section>
+  <div id="feedback" role="status" aria-live="polite" hidden></div>
+</main>
+</body>
+</html>

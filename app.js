@@ -1,0 +1,229 @@
+"use strict";
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
+const CONFIG_KEY="homepanel-cloud-project-v2",SESSION_PREFIX="homepanel-cloud-session:";
+let config=null,session=null,panel=null,panels=[],view="home",signup=false,busy=false,refreshing=false,refreshPromise=null,feedbackTimer,sessionGeneration=0;
+function read(key){try{return JSON.parse(localStorage.getItem(key)||"null");}catch{return null;}}
+function save(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
+function remove(key){try{localStorage.removeItem(key);}catch{}}
+function validConfig(url,key){
+  url=String(url||"").trim().replace(/\/$/,"");key=String(key||"").trim();
+  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url))throw Error("Enter the HTTPS Supabase project URL.");
+  if(/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)&&key.length<=300)return{url,key};
+  try{const b=key.split(".");const encoded=b[1].replace(/-/g,"+").replace(/_/g,"/");const payload=JSON.parse(atob(encoded+"=".repeat((4-encoded.length%4)%4)));
+    if(b.length===3&&payload.role==="anon"&&key.length<2000)return{url,key};
+  }catch{}
+  throw Error("Use your public publishable or legacy anon key, never a secret/service-role key.");
+}
+function sessionKey(){return SESSION_PREFIX+config.url;}
+function feedback(message,error=false){
+  $("feedback").textContent=message;$("feedback").classList.toggle("error",error);$("feedback").hidden=false;
+  clearTimeout(feedbackTimer);feedbackTimer=setTimeout(()=>$("feedback").hidden=true,error?7000:3500);
+}
+function screen(name){for(const id of ["setup","auth","dashboard"])$(id==="dashboard"?id:id+"-screen").hidden=id!==name;$("profile-button").hidden=name!=="dashboard";}
+function setBusy(on){busy=on;$("auth-submit").disabled=on;refreshControls();}
+class ApiError extends Error{constructor(message,status){super(message);this.status=status;}}
+async function api(path,{method="GET",body,token}={}){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+  try{
+    const headers={"apikey":config.key,"Accept":"application/json","Content-Type":"application/json"};
+    if(token)headers.Authorization="Bearer "+token;
+    const r=await fetch(config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:controller.signal,redirect:"error",cache:"no-store"});
+    const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{}
+    if(!r.ok)throw new ApiError(data?.msg||data?.message||data?.error_description||"Cloud request failed.",r.status);
+    return data;
+  }catch(e){if(e instanceof ApiError)throw e;throw new Error("Cannot reach your cloud project. Check your internet connection and project URL.");}finally{clearTimeout(timer);}
+}
+function adopt(data){
+  if(!data?.access_token||!data?.refresh_token)throw Error("No account session returned. Confirm your email and sign in.");
+  session={access_token:data.access_token,refresh_token:data.refresh_token,expires:Date.now()+Math.max(1,Number(data.expires_in)||3600)*1000,email:data.user?.email||session?.email||$("email").value};
+  save(sessionKey(),session);
+}
+function clearSession(){sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
+async function refreshToken(force=false){
+  if(!session)throw new ApiError("Sign in first.",401);
+  if(!force&&session.expires>Date.now()+60000)return session.access_token;
+  if(refreshPromise)return refreshPromise;
+  const generation=sessionGeneration,starting=session.refresh_token;
+  const task=async()=>{
+    if(generation!==sessionGeneration||!session)throw Error("Signed out.");
+    // Other open tabs may already have rotated the refresh token.
+    const saved=read(sessionKey());
+    if(saved?.refresh_token&&saved.refresh_token!==starting&&saved.expires>Date.now()+60000){session=saved;return session.access_token;}
+    try{
+      const data=await api("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:session.refresh_token}});
+      if(generation!==sessionGeneration)throw Error("Signed out.");
+      adopt(data);return session.access_token;
+    }catch(e){if(e.status===400||e.status===401||e.status===403)clearSession();throw e;}
+  };
+  refreshPromise=(navigator.locks?navigator.locks.request("hp-refresh:"+config.url,task):task());
+  try{return await refreshPromise;}finally{refreshPromise=null;}
+}
+async function authorized(path,opts={}){
+  let token=await refreshToken();
+  try{return await api(path,{...opts,token});}catch(e){
+    if(e.status!==401)throw e;
+    token=await refreshToken(true);return api(path,{...opts,token});
+  }
+}
+function setMode(create){
+  signup=create;$("auth-title").textContent=create?"Create your account":"Welcome home.";
+  $("auth-description").textContent=create?"Use this same account on your laptop to link it automatically.":"Sign in to link your HomePanel display and devices.";
+  $("auth-submit").textContent=create?"Create account":"Sign in";$("auth-toggle").textContent=create?"Already have an account? Sign in":"Create an account";$("password").autocomplete=create?"new-password":"current-password";
+}
+async function configure(){
+  try{
+    const supplied=window.HP_CONFIG||{};
+    if(supplied.url&&supplied.publishableKey)config=validConfig(supplied.url,supplied.publishableKey);
+    else{const stored=read(CONFIG_KEY);if(stored)config=validConfig(stored.url,stored.key);}
+  }catch(e){feedback(e.message,true);}
+  if(!config){screen("setup");return;}
+  session=read(sessionKey());
+  if(session?.refresh_token){
+    try{await refreshToken();await authorized("/auth/v1/user");signedIn();return;}catch(e){
+      if(session&&!(e.status===401||e.status===403)){signedIn();feedback("Cloud connection interrupted. Retrying…",true);return;}
+      clearSession();
+    }
+  }
+  screen("auth");
+}
+$("setup-form").addEventListener("submit",e=>{
+  e.preventDefault();try{config=validConfig($("project-url").value,$("public-key").value);save(CONFIG_KEY,config);session=read(sessionKey());screen("auth");setMode(false);if(session?.refresh_token)configure();}catch(e){feedback(e.message,true);}
+});
+$("change-project").addEventListener("click",()=>{if(config){$("project-url").value=config.url;$("public-key").value=config.key;}screen("setup");});
+$("auth-toggle").addEventListener("click",()=>{if(!busy)setMode(!signup);});
+$("auth-form").addEventListener("submit",async e=>{
+  e.preventDefault();if(busy)return;setBusy(true);
+  const email=$("email").value.trim(),password=$("password").value;$("password").value="";
+  try{
+    if(signup){
+      if(password.length<8)throw Error("Choose a password with at least eight characters.");
+      const redirect=location.origin+location.pathname;
+      const data=await api("/auth/v1/signup?redirect_to="+encodeURIComponent(redirect),{method:"POST",body:{email,password}});
+      if(data?.access_token){adopt(data);signedIn();}
+      else{setMode(false);feedback("Check your email to confirm your account, then sign in.");}
+    }else{
+      const data=await api("/auth/v1/token?grant_type=password",{method:"POST",body:{email,password}});
+      adopt(data);signedIn();feedback("Signed in. Looking for your laptop…");
+    }
+  }catch(e){feedback(e.message,true);}finally{setBusy(false);}
+});
+function signedIn(){
+  screen("dashboard");$("account-email").textContent=session?.email||"Your account";
+  $("profile-button").textContent=(session?.email||"H").slice(0,1).toUpperCase();
+  $("account-project").textContent=config.url;nav("home");fetchPanels();
+}
+const screenNames={home:"Home screen",speaker:"Speaker",media:"Media",lights:"Smart lights",weather:"Weather",timers:"Timers",settings:"Settings",youtube:"YouTube",ambient:"Clock",security:"Security"};
+function online(){return !!panel&&Date.now()-Date.parse(panel.last_seen)<22000&&Date.now()-Date.parse(panel.last_seen)>-10000;}
+function state(){return panel?.state||{};}
+function refreshControls(){
+  const active=online()&&!busy, sp=state().speaker||{}, light=state().light||{}, d=state().display||{}, c=state().security||{};
+  all("[data-action]").forEach(b=>{
+    const a=b.dataset.action;let available=active;
+    if(a.startsWith("speaker_"))available=available&&sp.connected;
+    if(["speaker_play","speaker_pause","speaker_stop"].includes(a))available=available&&!!sp.media?.state;
+    if(a==="open_security")available=available&&d.connected&&c.cloud_allowed;
+    if(["stop_security","display_home","video_stop"].includes(a))available=available&&d.connected;
+    b.disabled=!available;
+  });
+  $("video-play").disabled=!active||!d.connected;
+  $("volume").disabled=!active||!sp.connected||typeof sp.volume!=="number";
+  $("light-power").disabled=!active||!light.connected||typeof light.state?.power!=="boolean";
+  $("brightness").disabled=!active||!light.connected||typeof light.state?.brightness!=="number";
+  $("light-color").disabled=!active||!light.connected;
+}
+function renderPanel(){
+  const linked=!!panel;
+  $("unlinked").hidden=linked||view==="account";
+  $("linked-content").hidden=!linked||view==="account";
+  $("home-name").textContent=panel?.name||"My home";
+  $("panel-select-wrap").hidden=panels.length<=1||view==="account";
+  $("online-pill").textContent=linked?(online()?"Online":"Offline"):"Not linked";
+  $("online-pill").classList.toggle("on",online());
+  if(!linked){refreshControls();return;}
+  const s=state(),d=s.display||{},sp=s.speaker||{},light=s.light||{},ls=light.state||{},cam=s.security||{};
+  const connected=online(),display=connected&&d.connected, speaker=connected&&sp.connected,lamp=connected&&light.connected;
+  $("display-name").textContent=panel.name;
+  $("display-badge").textContent=display?"Connected":"Display offline";
+  $("display-now").textContent=display?(d.video_open?(d.title||"YouTube video"):screenNames[d.screen]||"Home screen"):"Open HomePanel on your laptop";
+  $("home-speaker-name").textContent=$("speaker-name").textContent=sp.name||"Speaker";
+  $("home-speaker-state").textContent=$("speaker-status").textContent=speaker?(sp.muted?"Muted":(sp.volume??"—")+"% volume"):"Offline";
+  $("speaker-track").textContent=sp.media?.title?[sp.media.title,sp.media.artist].filter(Boolean).join(" · "):"";
+  if(document.activeElement!==$("volume"))$("volume").value=typeof sp.volume==="number"?sp.volume:0;
+  $("volume-value").textContent=speaker&&typeof sp.volume==="number"?sp.volume+"%":"—";
+  $("mute").textContent=sp.muted?"Unmute":"Mute";
+  $("home-light-name").textContent=$("light-name").textContent=light.name||"Govee light";
+  $("home-light-state").textContent=$("light-status").textContent=lamp?(ls.power===true?"On":ls.power===false?"Off":"Connected"):light.configured?"Offline":"Not configured";
+  $("light-power").classList.toggle("on",lamp&&ls.power===true);
+  if(document.activeElement!==$("brightness"))$("brightness").value=ls.brightness??1;
+  $("brightness-value").textContent=lamp&&typeof ls.brightness==="number"?ls.brightness+"%":"—";
+  if(document.activeElement!==$("light-color")&&/^#[0-9a-f]{6}$/i.test(ls.color||""))$("light-color").value=ls.color;
+  const laptopLive=connected&&cam.laptop_live,pcLive=connected&&cam.pc_live;
+  $("camera-status").textContent=!connected?"Laptop offline":cam.active?"Security view active":"Cameras off";
+  $("laptop-camera-state").textContent=laptopLive?"Live on laptop":connected?"Off":"Offline";
+  $("pc-camera-state").textContent=pcLive?"Live on laptop":connected&&cam.pc_connected?"Connected · off":"Not linked";
+  $("laptop-camera-dot").classList.toggle("live",!!laptopLive);
+  $("pc-camera-dot").classList.toggle("live",!!pcLive);
+  refreshControls();
+}
+function nav(name){
+  view=name;
+  all("[data-view]").forEach(el=>el.hidden=el.dataset.view!==name);
+  all(".nav [data-nav]").forEach(b=>{const selected=b.dataset.nav===name;b.classList.toggle("selected",selected);if(selected)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
+  renderPanel();window.scrollTo(0,0);
+}
+all("[data-nav]").forEach(b=>b.addEventListener("click",()=>nav(b.dataset.nav)));
+$("profile-button").addEventListener("click",()=>nav("account"));
+$("panels").addEventListener("change",()=>{panel=panels.find(p=>p.id===$("panels").value)||null;renderPanel();});
+async function fetchPanels(){
+  if(!session||refreshing||document.hidden)return;
+  refreshing=true;const generation=sessionGeneration;
+  try{
+    const rows=await authorized("/rest/v1/hp_panels?select=id,name,state,last_seen&order=last_seen.desc");
+    if(generation!==sessionGeneration)return;
+    const selected=panel?.id;panels=Array.isArray(rows)?rows:[];
+    panel=panels.find(p=>p.id===selected)||panels[0]||null;
+    $("panels").replaceChildren(...panels.map(p=>{const option=document.createElement("option");option.value=p.id;option.textContent=p.name;return option;}));
+    if(panel)$("panels").value=panel.id;
+    renderPanel();
+  }catch(e){if(session){renderPanel();feedback("Connection: "+e.message,true);}}finally{refreshing=false;}
+}
+async function send(action,payload={}){
+  if(busy||!session||!online())return;
+  if(action==="open_security"&&!state().security?.cloud_allowed){feedback("Enable cloud camera opening on the laptop first.",true);return;}
+  setBusy(true);
+  try{
+    const id=await authorized("/rest/v1/rpc/hp_send",{method:"POST",body:{p_panel:panel.id,p_action:action,p_payload:payload}});
+    if(typeof id!=="string"||!/^[0-9a-f-]{36}$/i.test(id))throw Error("Command was not accepted.");
+    feedback("Command queued. Waiting for HomePanel…");
+    let answered=false;
+    for(let i=0;i<7;i++){
+      await new Promise(r=>setTimeout(r,1900));
+      if(!session)break;
+      const rows=await authorized("/rest/v1/hp_commands?select=status,result&id=eq."+encodeURIComponent(id));
+      const row=rows?.[0];
+      if(row?.status==="done"||row?.status==="error"){
+        answered=true;feedback(row.result|| (row.status==="done"?"Delivered to HomePanel.":"Command failed."),row.status==="error");break;
+      }
+    }
+    if(!answered&&session)feedback("Command queued; delivery not confirmed. Refresh to see the latest state.",true);
+  }catch(e){feedback(e.message,true);}finally{setBusy(false);fetchPanels();}
+}
+all("[data-action]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.action)));
+$("video-form").addEventListener("submit",e=>{e.preventDefault();const query=$("video-query").value.trim();if(query)send("video_play",{query});});
+$("volume").addEventListener("input",()=>$("volume-value").textContent=$("volume").value+"%");
+$("volume").addEventListener("change",()=>send("speaker_volume",{value:Number($("volume").value)}));
+$("brightness").addEventListener("input",()=>$("brightness-value").textContent=$("brightness").value+"%");
+$("brightness").addEventListener("change",()=>send("light_brightness",{value:Number($("brightness").value)}));
+$("light-color").addEventListener("change",()=>send("light_color",{value:$("light-color").value}));
+$("light-power").addEventListener("click",()=>send("light_power",{value:state().light.state.power!==true}));
+$("refresh-unlinked").addEventListener("click",fetchPanels);
+$("refresh-account").addEventListener("click",fetchPanels);
+$("sign-out").addEventListener("click",async()=>{
+  const token=session?.access_token;clearSession();try{if(token)await api("/auth/v1/logout?scope=local",{method:"POST",body:{},token});}catch{}feedback("Signed out.");
+});
+window.addEventListener("storage",e=>{if(config&&e.key===sessionKey()){const current=read(sessionKey());if(current?.refresh_token)session=current;else if(session)clearSession();}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)fetchPanels();});
+setInterval(()=>{if(session&&!document.hidden){renderPanel();fetchPanels();}},5000);
+// Do not persist or display tokens in email confirmation redirects.
+if(location.hash.includes("access_token=")||location.hash.includes("error=")){history.replaceState(null,"",location.pathname+location.search);feedback("Email confirmation completed or returned. Sign in to continue.");}
+configure();

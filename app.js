@@ -38,7 +38,7 @@ function adopt(data){
   session={access_token:data.access_token,refresh_token:data.refresh_token,expires:Date.now()+Math.max(1,Number(data.expires_in)||3600)*1000,email:data.user?.email||session?.email||$("email").value};
   save(sessionKey(),session);
 }
-function clearSession(){stopWatch();sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
+function clearSession(){stopWatch();resetSearch();sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
 async function refreshToken(force=false){
   if(!session)throw new ApiError("Sign in first.",401);
   if(!force&&session.expires>Date.now()+60000)return session.access_token;
@@ -125,7 +125,8 @@ function refreshControls(){
     if(["stop_security","display_home","video_stop"].includes(a))available=available&&d.connected;
     b.disabled=!available;
   });
-  $("video-play").disabled=!active||!d.connected;
+  $("video-play").disabled=!active||!d.connected||searching;
+  all(".youtube-result").forEach(b=>b.disabled=!active||!d.connected);
   $("volume").disabled=!active||!sp.connected||typeof sp.volume!=="number";
   $("light-power").disabled=!active||!light.connected||typeof light.state?.power!=="boolean";
   $("brightness").disabled=!active||!light.connected||typeof light.state?.brightness!=="number";
@@ -167,6 +168,7 @@ function renderPanel(){
 }
 function nav(name){
   if(name!=="security")stopWatch();
+  if(name!=="media")resetSearch();
   view=name;
   all("[data-view]").forEach(el=>el.hidden=el.dataset.view!==name);
   all(".nav [data-nav]").forEach(b=>{const selected=b.dataset.nav===name;b.classList.toggle("selected",selected);if(selected)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
@@ -174,7 +176,7 @@ function nav(name){
 }
 all("[data-nav]").forEach(b=>b.addEventListener("click",()=>nav(b.dataset.nav)));
 $("profile-button").addEventListener("click",()=>nav("account"));
-$("panels").addEventListener("change",()=>{stopWatch();panel=panels.find(p=>p.id===$("panels").value)||null;renderPanel();});
+$("panels").addEventListener("change",()=>{stopWatch();resetSearch();panel=panels.find(p=>p.id===$("panels").value)||null;renderPanel();});
 async function fetchPanels(){
   if(!session||refreshing||document.hidden)return;
   refreshing=true;const generation=sessionGeneration;
@@ -183,6 +185,7 @@ async function fetchPanels(){
     if(generation!==sessionGeneration)return;
     const selected=panel?.id;panels=Array.isArray(rows)?rows:[];
     panel=panels.find(p=>p.id===selected)||panels[0]||null;
+    if(selected&&panel?.id!==selected){stopWatch();resetSearch();}
     $("panels").replaceChildren(...panels.map(p=>{const option=document.createElement("option");option.value=p.id;option.textContent=p.name;return option;}));
     if(panel)$("panels").value=panel.id;
     renderPanel();
@@ -209,8 +212,8 @@ async function send(action,payload={}){
     if(!answered&&session)feedback("Command queued; delivery not confirmed. Refresh to see the latest state.",true);
   }catch(e){feedback(e.message,true);}finally{setBusy(false);fetchPanels();}
 }
-all("[data-action]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.action)));
-$("video-form").addEventListener("submit",e=>{e.preventDefault();const query=$("video-query").value.trim();if(query)send("video_play",{query});});
+all("[data-action]").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.action==="stop_security")stopWatch();send(b.dataset.action);}));
+
 $("volume").addEventListener("input",()=>$("volume-value").textContent=$("volume").value+"%");
 $("volume").addEventListener("change",()=>send("speaker_volume",{value:Number($("volume").value)}));
 $("brightness").addEventListener("input",()=>$("brightness-value").textContent=$("brightness").value+"%");
@@ -228,27 +231,207 @@ setInterval(()=>{if(session&&!document.hidden){renderPanel();fetchPanels();}},50
 // Do not persist or display tokens in email confirmation redirects.
 if(location.hash.includes("access_token=")||location.hash.includes("error=")){history.replaceState(null,"",location.pathname+location.search);feedback("Email confirmation completed or returned. Sign in to continue.");}
 
-let watching=false, watchEpoch=0, relayBusy=false, enlarged=null;
-function showFrame(source,frame){
- const img=$("feed-"+source), valid=typeof frame==="string"&&frame.length<1100001&&/^[A-Za-z0-9+/]+={0,2}$/.test(frame);
- img.hidden=!valid; if(valid)img.src="data:image/jpeg;base64,"+frame;else img.removeAttribute("src");
- $("empty-"+source).hidden=valid; document.querySelector('[data-enlarge="'+source+'"]').disabled=!valid;
- if(enlarged===source){const large=$("large-camera");large.hidden=!valid;if(valid)large.src=img.src;else large.removeAttribute("src");}
+let searching=false,searchEpoch=0;
+function resetSearch(){
+ searchEpoch++;searching=false;$("youtube-results").replaceChildren();$("youtube-status").textContent="Search by title, or paste a YouTube link to play directly.";
 }
-function stopWatch(){watching=false;watchEpoch++;$("watch-cameras").textContent="Watch live cameras";$("relay-status").textContent="Remote viewing is off.";for(const source of ["laptop","pc"])showFrame(source,null);if($("camera-dialog").open)$("camera-dialog").close();}
-$("watch-cameras").addEventListener("click",()=>{if(watching){stopWatch();return;}if(!online()||!state().security?.cloud_allowed){feedback("Enable cloud camera access on the laptop first.",true);return;}watching=true;watchEpoch++;$("watch-cameras").textContent="Stop watching";pollCamera();});
-async function pollCamera(){
- if(!watching||relayBusy)return;
- if(!session||!online()||view!=="security"||document.hidden||!state().security?.cloud_allowed){stopWatch();return;}
- relayBusy=true;const epoch=watchEpoch,id=panel.id;
- try{const r=await authorized("/rest/v1/rpc/hp_camera_view",{method:"POST",body:{p_panel:id,p_watch:true}});if(epoch!==watchEpoch||panel?.id!==id)return;
- for(const source of ["laptop","pc"])showFrame(source,r?.[source]);$("relay-status").textContent=r?.laptop||r?.pc?"Live image updates · no audio":"Waiting for images. Open cameras on the laptop.";
- }catch(e){if(epoch===watchEpoch){for(const source of ["laptop","pc"])showFrame(source,null);$("relay-status").textContent="Camera relay unavailable: "+e.message;}}finally{relayBusy=false;}
+function youtubeLink(query){
+ try{const u=new URL(query);return u.protocol==="https:"&&["youtube.com","www.youtube.com","m.youtube.com","youtu.be"].includes(u.hostname);}catch{return false;}
 }
-all("[data-enlarge]").forEach(b=>b.addEventListener("click",()=>{enlarged=b.dataset.enlarge;const img=$("feed-"+enlarged);if(!img.hidden){$("large-camera").src=img.src;$("large-camera").hidden=false;$("camera-dialog").showModal();}}));
-$("close-camera-dialog").addEventListener("click",()=>$("camera-dialog").close());
-$("camera-dialog").addEventListener("close",()=>{enlarged=null;$("large-camera").removeAttribute("src");});
-document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWatch();});
-setInterval(pollCamera,1000);
+function paintResults(items){
+ const dest=$("youtube-results");dest.replaceChildren();
+ for(const item of Array.isArray(items)?items:[]){
+  if(!/^[A-Za-z0-9_-]{11}$/.test(item?.id))continue;
+  const b=document.createElement("button");b.className="youtube-result";b.type="button";
+  const img=document.createElement("img");img.src="https://i.ytimg.com/vi/"+item.id+"/mqdefault.jpg";img.alt="";img.loading="lazy";
+  const details=document.createElement("span"),title=document.createElement("strong"),channel=document.createElement("small"),label=document.createElement("small");
+  title.textContent=String(item.title||"YouTube video");channel.textContent=String(item.channel||"");label.textContent="Play on HomePanel";
+  details.append(title,channel,label);b.append(img,details);b.onclick=()=>send("video_play",{query:"https://www.youtube.com/watch?v="+item.id});dest.append(b);
+ }
+ $("youtube-status").textContent=dest.childElementCount?"Select a video to play on HomePanel.":"No matching embeddable videos found.";
+}
+$("video-form").addEventListener("submit",async e=>{
+ e.preventDefault();const query=$("video-query").value.trim();
+ if(!query||searching||busy||!session||!online())return;
+ if(youtubeLink(query)){send("video_play",{query});return;}
+ if(query.length>160){feedback("Search titles must be 160 characters or fewer.",true);return;}
+ resetSearch();searching=true;refreshControls();const epoch=searchEpoch,id=panel.id;
+ $("youtube-status").textContent="Searching YouTube…";
+ try{
+  const command=await authorized("/rest/v1/rpc/hp_send",{method:"POST",body:{p_panel:id,p_action:"youtube_search",p_payload:{query}}});
+  if(typeof command!=="string"||!/^[0-9a-f-]{36}$/i.test(command))throw Error("Search was not accepted.");
+  for(let i=0;i<15;i++){
+   await new Promise(r=>setTimeout(r,1500));if(epoch!==searchEpoch||!session||panel?.id!==id)return;
+   const rows=await authorized("/rest/v1/hp_commands?select=status,result,response&id=eq."+encodeURIComponent(command));
+   if(epoch!==searchEpoch||panel?.id!==id)return;
+   const row=rows?.[0];if(row?.status==="error")throw Error(row.result||"Search failed.");
+   if(row?.status==="done"){paintResults(row.response?.items);return;}
+  }
+  throw Error("Search timed out. Check the laptop connection and YouTube API key.");
+ }catch(e){if(epoch===searchEpoch)$("youtube-status").textContent=e.message;}
+ finally{if(epoch===searchEpoch){searching=false;refreshControls();}}
+});
 
+const SOURCES=["laptop","pc"];
+const STUN={urls:"stun:stun.l.google.com:19302"};
+const peers=new Map();
+let watching=false,watchEpoch=0,talkSource=null,talkTrack=null,talkEpoch=0;
+function control(type,source){return document.querySelector('[data-'+type+'="'+source+'"]');}
+function rpc(name,body){return authorized("/rest/v1/rpc/"+name,{method:"POST",body});}
+function validPeer(p){return watching&&peers.get(p.source)===p&&p.epoch===watchEpoch&&session&&panel?.id===p.panel;}
+function uuid(){return crypto.randomUUID();}
+function cameraMessage(source,msg){$("empty-"+source).textContent=msg;}
+function sendTalk(p,on){if(p?.channel?.readyState==="open")try{p.channel.send(on?"talk-on":"talk-off");}catch{}}
+function updateCamera(p){
+ const source=p.source,v=$("feed-"+source),live=validPeer(p)&&p.pc.connectionState==="connected"&&p.status.live&&p.video;
+ v.hidden=!live;$("empty-"+source).hidden=!!live;
+ if(!live)cameraMessage(source,p.message||"Waiting for camera — open Security on the laptop.");
+ control("enlarge",source).disabled=!live;
+ control("mute",source).disabled=!live||!p.status.mic||talkSource===source;
+ control("talk",source).disabled=!live||!p.status.speaker||p.channel?.readyState!=="open";
+ control("mute",source).textContent=v.muted?"Unmute":"Mute";
+ control("mute",source).setAttribute("aria-pressed",String(!v.muted));
+ control("talk",source).textContent=talkSource===source?"Stop talking":"Talk";
+ control("talk",source).setAttribute("aria-pressed",String(talkSource===source));
+ $("sound-"+source).textContent=!live?"Audio off":talkSource===source?"Talking through "+(source==="pc"?"Main PC":"Laptop")+" speakers":!p.status.mic?"Microphone unavailable or not allowed":v.muted?"Audio muted":"Listening";
+}
+function stopTalk(){
+ talkEpoch++;
+ const source=talkSource;talkSource=null;
+ if(source){const p=peers.get(source);sendTalk(p,false);if(p)p.sender.replaceTrack(null).catch(()=>{});}
+ if(talkTrack){talkTrack.stop();talkTrack=null;}
+ if(source&&peers.has(source))updateCamera(peers.get(source));
+}
+function blankCamera(source,msg="Not connected"){
+ const v=$("feed-"+source);v.pause();v.srcObject=null;v.hidden=true;v.muted=true;
+ $("empty-"+source).hidden=false;cameraMessage(source,msg);$("sound-"+source).textContent="Audio off";
+ for(const k of ["mute","talk","enlarge"]){control(k,source).disabled=true;control(k,source).setAttribute("aria-pressed","false");}
+ control("mute",source).textContent="Unmute";control("talk",source).textContent="Talk";
+}
+function closePeer(p,notify=true){
+ if(talkSource===p.source)stopTalk();
+ if(peers.get(p.source)===p)peers.delete(p.source);
+ clearTimeout(p.retry);try{p.channel.close();p.pc.close();}catch{}
+ blankCamera(p.source,p.message||"Not connected");
+ if($("camera-dialog").open&&$("large-camera").srcObject===p.stream)$("camera-dialog").close();
+ if(notify&&p.offered&&session)rpc("hp_rtc_close",{p_panel:p.panel,p_source:p.source,p_session:p.sid}).catch(()=>{});
+}
+function stopWatch(){
+ watching=false;watchEpoch++;stopTalk();
+ for(const p of [...peers.values()])closePeer(p);
+ for(const source of SOURCES)blankCamera(source);
+ $("watch-cameras").textContent="Watch live cameras";$("relay-status").textContent="Remote viewing is off.";
+ if($("camera-dialog").open)$("camera-dialog").close();
+}
+function gather(pc){
+ if(pc.iceGatheringState==="complete")return Promise.resolve();
+ return new Promise(resolve=>{
+  let timer;const done=()=>{clearTimeout(timer);pc.removeEventListener("icegatheringstatechange",change);resolve();};
+  const change=()=>{if(pc.iceGatheringState==="complete")done();};
+  pc.addEventListener("icegatheringstatechange",change);timer=setTimeout(done,8000);change();
+ });
+}
+async function connectCamera(source,epoch,retries=0){
+ if(!watching||epoch!==watchEpoch||!session||!panel)return;
+ const pc=new RTCPeerConnection({iceServers:[STUN]});
+ const p={source,epoch,panel:panel.id,sid:uuid(),pc,stream:new MediaStream(),status:{live:false,mic:false,speaker:false},message:"Connecting…",offered:false,answer:false,started:Date.now(),lastPoll:Date.now(),retries};
+ peers.set(source,p);blankCamera(source,p.message);
+ pc.addTransceiver("video",{direction:"recvonly"});
+ p.sender=pc.addTransceiver("audio",{direction:"sendrecv"}).sender;
+ p.channel=pc.createDataChannel("homepanel-control");
+ p.channel.onmessage=e=>{
+  if(!validPeer(p))return;
+  try{const m=JSON.parse(e.data);p.status={live:m.live===true,mic:m.mic===true,speaker:m.speaker===true};if(!p.status.live&&talkSource===source)stopTalk();updateCamera(p);}catch{}
+ };
+ p.channel.onclose=()=>{if(validPeer(p)){p.status={live:false,mic:false,speaker:false};if(talkSource===source)stopTalk();updateCamera(p);}};
+ pc.ontrack=e=>{
+  if(!validPeer(p)){e.track.stop();return;}
+  p.stream.addTrack(e.track);if(e.track.kind==="video")p.video=true;
+  const v=$("feed-"+source);v.srcObject=p.stream;v.play().catch(()=>{});updateCamera(p);
+ };
+ pc.onconnectionstatechange=()=>{
+  if(!validPeer(p))return;
+  if(pc.connectionState==="failed"||pc.connectionState==="closed"){retryPeer(p,"Direct connection failed. Trying again…");}
+  else if(pc.connectionState==="disconnected"){
+   p.status.live=false;if(talkSource===source)stopTalk();updateCamera(p);
+   clearTimeout(p.retry);p.retry=setTimeout(()=>{if(validPeer(p)&&pc.connectionState!=="connected")retryPeer(p,"Connection interrupted.");},5000);
+  }else if(pc.connectionState==="connected"){clearTimeout(p.retry);p.message="Waiting for live camera.";updateCamera(p);}
+ };
+ try{
+  await pc.setLocalDescription(await pc.createOffer());await gather(pc);if(!validPeer(p))return;
+  const ok=await rpc("hp_rtc_offer",{p_panel:p.panel,p_source:source,p_session:p.sid,p_offer:pc.localDescription.sdp});
+  p.offered=ok===true;
+  if(!validPeer(p)){if(p.offered&&session)rpc("hp_rtc_close",{p_panel:p.panel,p_source:source,p_session:p.sid}).catch(()=>{});return;}
+  if(!p.offered)throw Error("Camera offer was not accepted.");
+  p.started=Date.now();p.lastPoll=Date.now();
+ }catch(e){if(validPeer(p)){p.message=e.message;closePeer(p);cameraMessage(source,p.message);}}
+}
+function retryPeer(p,msg){
+ if(!validPeer(p))return;
+ p.message=msg;const {source,epoch,retries}=p;closePeer(p);
+ if(retries<2&&watching&&epoch===watchEpoch)setTimeout(()=>{if(watching&&epoch===watchEpoch&&!peers.has(source))connectCamera(source,epoch,retries+1).catch(e=>cameraMessage(source,e.message));},1500);
+ else cameraMessage(source,"Direct connection failed. Try home Wi-Fi or Tailscale; stop and watch again.");
+}
+async function pollPeer(p){
+ if(!validPeer(p)||!p.offered||p.polling||Date.now()-(p.lastAttempt||0)<2200)return;
+ p.lastAttempt=Date.now();p.polling=true;
+ try{
+  const row=await rpc("hp_rtc_poll",{p_panel:p.panel,p_source:p.source,p_session:p.sid});
+  if(!validPeer(p))return;
+  if(!row){p.message="Viewing session expired or replaced. Stop and watch again.";closePeer(p);return;}
+  p.lastPoll=Date.now();
+  if(row.error){p.message=row.error;closePeer(p);return;}
+  if(row.answer&&!p.answer){await p.pc.setRemoteDescription({type:"answer",sdp:row.answer});p.answer=true;}
+ }catch(e){if(validPeer(p)){p.message=e.message;if(Date.now()-p.lastPoll>8500){closePeer(p);}}}
+ finally{p.polling=false;}
+}
+$("watch-cameras").addEventListener("click",()=>{
+ if(watching){stopWatch();return;}
+ if(!session||!online()||!state().security?.cloud_allowed){feedback("Enable cloud camera access on the laptop first.",true);return;}
+ if(!window.RTCPeerConnection||!window.isSecureContext){feedback("Open your HTTPS HomePanel website in a modern browser.",true);return;}
+ watching=true;const epoch=++watchEpoch;$("watch-cameras").textContent="Stop watching";$("relay-status").textContent="Connecting private WebRTC streams…";
+ for(const source of SOURCES)connectCamera(source,epoch).catch(e=>cameraMessage(source,e.message));
+});
+all("[data-mute]").forEach(b=>b.addEventListener("click",async()=>{
+ const source=b.dataset.mute,p=peers.get(source);if(!p||!validPeer(p)||!p.status.mic)return;
+ const v=$("feed-"+source);v.muted=!v.muted;
+ try{await v.play();}catch{v.muted=true;feedback("Browser blocked audio playback. Tap Unmute again.",true);}
+ updateCamera(p);
+}));
+all("[data-talk]").forEach(b=>b.addEventListener("click",async()=>{
+ const source=b.dataset.talk,p=peers.get(source);
+ if(talkSource===source){stopTalk();return;}
+ if(!p||!validPeer(p)||!p.status.speaker||p.channel.readyState!=="open")return;
+ stopTalk();const epoch=++talkEpoch;
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+  const track=stream.getAudioTracks()[0];
+  if(epoch!==talkEpoch||!validPeer(p)||!p.status.speaker){stream.getTracks().forEach(t=>t.stop());return;}
+  talkTrack=track;talkSource=source;
+  // Mute this camera while talking to minimize feedback; the other camera is independent.
+  $("feed-"+source).muted=true;
+  await p.sender.replaceTrack(track);
+  if(epoch!==talkEpoch||!validPeer(p)){track.stop();if(p.sender.track===track)await p.sender.replaceTrack(null);return;}
+  sendTalk(p,true);track.onended=()=>{if(talkTrack===track)stopTalk();};updateCamera(p);
+ }catch(e){if(epoch===talkEpoch){stopTalk();feedback("Phone microphone unavailable or permission denied.",true);}}
+}));
+all("[data-enlarge]").forEach(b=>b.addEventListener("click",()=>{
+ const p=peers.get(b.dataset.enlarge);if(!p||!validPeer(p)||!p.status.live)return;
+ const v=$("large-camera");v.srcObject=p.stream;v.muted=true;$("camera-dialog").showModal();v.play().catch(()=>{});
+}));
+$("close-camera-dialog").addEventListener("click",()=>$("camera-dialog").close());
+$("camera-dialog").addEventListener("close",()=>{$("large-camera").srcObject=null;});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWatch();});
+window.addEventListener("pagehide",stopWatch);
+setInterval(()=>{
+ if(!watching)return;
+ if(!session||document.hidden||view!=="security"||!online()||!state().security?.cloud_allowed||[...peers.values()].some(p=>p.panel!==panel.id)){stopWatch();return;}
+ for(const p of [...peers.values()]){
+  if(p.offered&&Date.now()-p.lastPoll>10000){p.message="Cloud connection lost. Stop and watch again.";closePeer(p);continue;}
+  if(p.offered&&p.pc.connectionState!=="connected"&&Date.now()-p.started>25000){retryPeer(p,"Connection timed out.");continue;}
+  if(talkSource===p.source)sendTalk(p,true);
+  pollPeer(p);updateCamera(p);
+ }
+ $("relay-status").textContent=[...peers.values()].some(p=>p.status.live)?"Live · encrypted direct connection":peers.size?"Connecting or waiting for cameras…":"No streams connected. Stop and watch again.";
+},1000);
 configure();

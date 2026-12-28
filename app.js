@@ -38,7 +38,7 @@ function adopt(data){
   session={access_token:data.access_token,refresh_token:data.refresh_token,expires:Date.now()+Math.max(1,Number(data.expires_in)||3600)*1000,email:data.user?.email||session?.email||$("email").value};
   save(sessionKey(),session);
 }
-function clearSession(){sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
+function clearSession(){stopWatch();sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
 async function refreshToken(force=false){
   if(!session)throw new ApiError("Sign in first.",401);
   if(!force&&session.expires>Date.now()+60000)return session.access_token;
@@ -166,6 +166,7 @@ function renderPanel(){
   refreshControls();
 }
 function nav(name){
+  if(name!=="security")stopWatch();
   view=name;
   all("[data-view]").forEach(el=>el.hidden=el.dataset.view!==name);
   all(".nav [data-nav]").forEach(b=>{const selected=b.dataset.nav===name;b.classList.toggle("selected",selected);if(selected)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
@@ -173,7 +174,7 @@ function nav(name){
 }
 all("[data-nav]").forEach(b=>b.addEventListener("click",()=>nav(b.dataset.nav)));
 $("profile-button").addEventListener("click",()=>nav("account"));
-$("panels").addEventListener("change",()=>{panel=panels.find(p=>p.id===$("panels").value)||null;renderPanel();});
+$("panels").addEventListener("change",()=>{stopWatch();panel=panels.find(p=>p.id===$("panels").value)||null;renderPanel();});
 async function fetchPanels(){
   if(!session||refreshing||document.hidden)return;
   refreshing=true;const generation=sessionGeneration;
@@ -226,4 +227,28 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)fetchPanel
 setInterval(()=>{if(session&&!document.hidden){renderPanel();fetchPanels();}},5000);
 // Do not persist or display tokens in email confirmation redirects.
 if(location.hash.includes("access_token=")||location.hash.includes("error=")){history.replaceState(null,"",location.pathname+location.search);feedback("Email confirmation completed or returned. Sign in to continue.");}
+
+let watching=false, watchEpoch=0, relayBusy=false, enlarged=null;
+function showFrame(source,frame){
+ const img=$("feed-"+source), valid=typeof frame==="string"&&frame.length<1100001&&/^[A-Za-z0-9+/]+={0,2}$/.test(frame);
+ img.hidden=!valid; if(valid)img.src="data:image/jpeg;base64,"+frame;else img.removeAttribute("src");
+ $("empty-"+source).hidden=valid; document.querySelector('[data-enlarge="'+source+'"]').disabled=!valid;
+ if(enlarged===source){const large=$("large-camera");large.hidden=!valid;if(valid)large.src=img.src;else large.removeAttribute("src");}
+}
+function stopWatch(){watching=false;watchEpoch++;$("watch-cameras").textContent="Watch live cameras";$("relay-status").textContent="Remote viewing is off.";for(const source of ["laptop","pc"])showFrame(source,null);if($("camera-dialog").open)$("camera-dialog").close();}
+$("watch-cameras").addEventListener("click",()=>{if(watching){stopWatch();return;}if(!online()||!state().security?.cloud_allowed){feedback("Enable cloud camera access on the laptop first.",true);return;}watching=true;watchEpoch++;$("watch-cameras").textContent="Stop watching";pollCamera();});
+async function pollCamera(){
+ if(!watching||relayBusy)return;
+ if(!session||!online()||view!=="security"||document.hidden||!state().security?.cloud_allowed){stopWatch();return;}
+ relayBusy=true;const epoch=watchEpoch,id=panel.id;
+ try{const r=await authorized("/rest/v1/rpc/hp_camera_view",{method:"POST",body:{p_panel:id,p_watch:true}});if(epoch!==watchEpoch||panel?.id!==id)return;
+ for(const source of ["laptop","pc"])showFrame(source,r?.[source]);$("relay-status").textContent=r?.laptop||r?.pc?"Live image updates · no audio":"Waiting for images. Open cameras on the laptop.";
+ }catch(e){if(epoch===watchEpoch){for(const source of ["laptop","pc"])showFrame(source,null);$("relay-status").textContent="Camera relay unavailable: "+e.message;}}finally{relayBusy=false;}
+}
+all("[data-enlarge]").forEach(b=>b.addEventListener("click",()=>{enlarged=b.dataset.enlarge;const img=$("feed-"+enlarged);if(!img.hidden){$("large-camera").src=img.src;$("large-camera").hidden=false;$("camera-dialog").showModal();}}));
+$("close-camera-dialog").addEventListener("click",()=>$("camera-dialog").close());
+$("camera-dialog").addEventListener("close",()=>{enlarged=null;$("large-camera").removeAttribute("src");});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopWatch();});
+setInterval(pollCamera,1000);
+
 configure();

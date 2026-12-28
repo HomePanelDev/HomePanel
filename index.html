@@ -9,15 +9,15 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>HomePanel · My home</title>
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" href="app-icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.webp">
+<link rel="icon" href="app-icon-192.webp">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
 <script defer src="cloud-config.js"></script><script defer src="app.js"></script>
 </head>
 <body>
 <main class="shell">
-  <header class="top"><div class="brand"><img src="app-icon-192.png" alt="" width="44" height="44"><div><strong>HomePanel</strong><small id="header-sub">Your connected home</small></div></div><button id="profile-button" class="avatar" aria-label="Account" hidden>H</button></header>
+  <header class="top"><div class="brand"><img src="app-icon-192.webp" alt="" width="44" height="44"><div><strong>HomePanel</strong><small id="header-sub">Your connected home</small></div></div><button id="profile-button" class="avatar" aria-label="Account" hidden>H</button></header>
   <section id="setup-screen" class="auth-panel" hidden>
     <h1>Connect your project</h1><p>Enter your Supabase project's public connection details. These are not your account password.</p>
     <form id="setup-form"><label>Project URL<input id="project-url" type="url" placeholder="https://your-project.supabase.co" required></label><label>Publishable key<input id="public-key" placeholder="sb_publishable_…" autocomplete="off" required></label><button class="primary" type="submit">Continue</button></form>
@@ -52,7 +52,7 @@
       </section>
       <section data-view="security" class="view" hidden>
         <div class="section-heading"><h2>Security</h2></div>
-        <article class="card security-card"><div class="security-heading"><span class="device-icon security-icon">◉</span><div><h2>Camera status</h2><p id="camera-status">Cameras off</p></div></div><div class="camera-row"><div><strong>Laptop webcam</strong><small id="laptop-camera-state">Off</small></div><span id="laptop-camera-dot" class="status-dot"></span></div><div class="camera-row"><div><strong>Main PC webcam</strong><small id="pc-camera-state">Not linked</small></div><span id="pc-camera-dot" class="status-dot"></span></div><button class="primary full" data-action="open_security" id="camera-open">Open cameras on laptop</button><button class="secondary full" data-action="stop_security">Turn cameras off</button><p class="hint">Opening cameras requires explicit permission in the laptop’s cloud account settings. This version shows status and controls only; it never uploads camera footage.</p></article>
+        <article class="card security-card"><div class="security-heading"><span class="device-icon security-icon">◉</span><div><h2>Camera status</h2><p id="camera-status">Cameras off</p></div></div><div class="camera-row"><div><strong>Laptop webcam</strong><small id="laptop-camera-state">Off</small></div><span id="laptop-camera-dot" class="status-dot"></span></div><div class="camera-row"><div><strong>Main PC webcam</strong><small id="pc-camera-state">Not linked</small></div><span id="pc-camera-dot" class="status-dot"></span></div><div class="live-feeds"><button id="watch-cameras" class="secondary full">Watch live cameras</button><p id="relay-status" aria-live="polite">Remote viewing is off.</p><figure class="feed"><figcaption>Laptop camera</figcaption><img id="feed-laptop" alt="Laptop camera live view" hidden><p id="empty-laptop">No live image</p><button class="secondary full" data-enlarge="laptop" disabled>Enlarge</button></figure><figure class="feed"><figcaption>Main PC camera</figcaption><img id="feed-pc" alt="Main PC camera live view" hidden><p id="empty-pc">No live image</p><button class="secondary full" data-enlarge="pc" disabled>Enlarge</button></figure></div><dialog id="camera-dialog"><button id="close-camera-dialog" class="secondary full">Close</button><img id="large-camera" alt="Enlarged live camera" hidden></dialog><button class="primary full" data-action="open_security" id="camera-open">Open cameras on laptop</button><button class="secondary full" data-action="stop_security">Turn cameras off</button><p class="hint">Opening cameras requires explicit permission in the laptop’s cloud account settings. Remote viewing sends recent camera images through your private account.</p></article>
       </section>
     </div>
     <section data-view="account" class="view" hidden><div class="section-heading"><h2>Account</h2></div><article class="card"><h2 id="account-email">Your account</h2><p>All laptops signed in with this account appear automatically.</p><p id="account-project" class="hint"></p><button id="refresh-account" class="secondary full">Refresh devices</button><button id="sign-out" class="secondary full">Sign out</button></article><p class="hint">Add HomePanel to your iPhone Home Screen from Safari’s Share menu.</p></section>

@@ -1,7 +1,0 @@
-HomePanel Website 2.1 / Laptop 3.2 — experimental live image relay
-1. In Supabase SQL Editor run camera-update.sql (after existing setup.sql).
-2. Upload website HTML, JS, CSS, manifest, cloud-config and three WebP icons to GitHub Pages. Existing public project configuration retained.
-3. Close laptop HomePanel, back up installation, replace app.py, cloud.py, web/app.js and web/index.html with files from Laptop ZIP (or merge entire package). Keep local account/config files. Start.bat.
-4. Pair PC as before; no PC update needed. Enable cloud camera access in laptop settings for this session. Open Security and start cameras on laptop (or use website Open cameras on laptop). Tap Watch live cameras on website.
-5. Stop watching, turn cameras off, or revoke permission on laptop. Viewing lease expires after 8 seconds.
-Limitations: approximately one JPEG update per second, not smooth video or audio. Latest images are temporarily stored in Supabase database, overwritten or cleared by the laptop; if laptop disconnects, last images may remain in database but RPC will not return stale images. Database backups may retain images. Cloud usage can be substantial; use briefly. No physical device or Supabase deployment testing.

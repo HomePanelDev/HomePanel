@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://i.ytimg.com; media-src 'self' blob:; connect-src https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://i.ytimg.com; media-src 'self' blob:; connect-src https://*.supabase.co; frame-src https://open.spotify.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>HomePanel · My home</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.webp">
 <link rel="icon" href="app-icon-192.webp">
@@ -45,6 +45,7 @@
         <div class="section-heading"><h2>Devices</h2><button class="text-button" data-nav="devices">All devices ›</button></div>
         <div class="device-grid"><button class="device-card" data-nav="devices"><span class="device-icon speaker-icon">◖))</span><span class="device-title" id="home-speaker-name">Speaker</span><small id="home-speaker-state">Not connected</small></button><button class="device-card" data-nav="devices"><span class="device-icon light-icon">✳</span><span class="device-title" id="home-light-name">Light</span><small id="home-light-state">Not connected</small></button></div>
         <div class="section-heading"><h2>Quick actions</h2></div>
+        <button class="dc-shortcut sp-shortcut" data-nav="spotify"><strong>Spotify</strong><span>Open player</span><b aria-hidden="true">›</b></button>
         <button class="dc-shortcut" data-nav="discord"><strong>Discord</strong><span id="dc-badge">Not reported</span><b aria-hidden="true">›</b></button><div class="action-grid"><button data-nav="media" class="quick-action"><span>▶</span>YouTube</button><button data-nav="security" class="quick-action"><span>◉</span>Security</button></div>
       </section>
       <section data-view="devices" class="view" hidden>
@@ -72,6 +73,18 @@
         <article class="card security-card"><div class="security-heading"><span class="device-icon security-icon">◉</span><div><h2>Camera status</h2><p id="camera-status">Cameras off</p></div></div><div class="camera-row"><div><strong>Laptop webcam</strong><small id="laptop-camera-state">Off</small></div><span id="laptop-camera-dot" class="status-dot"></span></div><div class="camera-row"><div><strong>Main PC webcam</strong><small id="pc-camera-state">Not linked</small></div><span id="pc-camera-dot" class="status-dot"></span></div><div class="live-feeds"><button id="watch-cameras" class="secondary full">Watch live cameras</button><p id="relay-status" aria-live="polite">Remote viewing is off.</p><figure class="feed"><figcaption>Laptop camera</figcaption><video id="feed-laptop" autoplay playsinline muted hidden></video><p id="empty-laptop">Not connected</p><p id="sound-laptop" class="hint">Audio off</p><div class="camera-actions"><button class="secondary" data-mute="laptop" disabled>Unmute</button><button class="secondary" data-talk="laptop" disabled>Talk</button><button class="secondary" data-enlarge="laptop" disabled>Enlarge</button></div></figure><figure class="feed"><figcaption>Main PC camera</figcaption><video id="feed-pc" autoplay playsinline muted hidden></video><p id="empty-pc">Not connected</p><p id="sound-pc" class="hint">Audio off</p><div class="camera-actions"><button class="secondary" data-mute="pc" disabled>Unmute</button><button class="secondary" data-talk="pc" disabled>Talk</button><button class="secondary" data-enlarge="pc" disabled>Enlarge</button></div></figure></div><dialog id="camera-dialog"><button id="close-camera-dialog" class="secondary full">Close</button><video id="large-camera" autoplay playsinline muted></video></dialog><button class="primary full" data-action="open_security" id="camera-open">Open cameras on laptop</button><button class="secondary full" data-action="stop_security">Turn cameras off</button><p class="hint">Open cameras on the laptop first, then watch. Remote audio and Talk require permission on each computer. Both feeds start muted. Direct connections may fail on some networks.</p></article>
       </section>
     </div>
+    <section data-view="spotify" class="view" hidden>
+      <div class="section-heading"><h2>Spotify</h2><button class="text-button" data-nav="home">Back home</button></div>
+      <article class="card sp-card">
+        <label for="sp-query">Spotify link or search</label>
+        <input id="sp-query" type="search" maxlength="2048" placeholder="Paste a link or enter a song name" autocomplete="off" enterkeyhint="go">
+        <button class="primary full" id="sp-go">Open player</button>
+        <p class="hint" id="sp-note" role="status">Paste a track, album, playlist, artist, show or episode link. Searches open in Spotify.</p>
+        <div id="sp-player"></div>
+        <div class="row" id="sp-actions" hidden><a id="sp-open" target="_blank" rel="noopener noreferrer">Open in Spotify ↗</a><button class="secondary" id="sp-stop">Close player</button></div>
+        <p class="hint">Audio plays on this device and may be limited to previews. Close the player to stop playback.</p>
+      </article>
+    </section>
     <section data-view="discord" class="view" hidden>
       <div class="section-heading"><h2>Discord</h2><button class="text-button" id="dc-refresh">Refresh</button></div>
       <article class="card dc-summary">

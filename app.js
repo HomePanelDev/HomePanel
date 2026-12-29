@@ -38,7 +38,7 @@ function adopt(data){
   session={access_token:data.access_token,refresh_token:data.refresh_token,expires:Date.now()+Math.max(1,Number(data.expires_in)||3600)*1000,email:data.user?.email||session?.email||$("email").value};
   save(sessionKey(),session);
 }
-function clearSession(){catalog.clear();clearPhone();window.hpDual?.stop();stopWatch();resetSearch();sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
+function clearSession(){clearSpotify();catalog.clear();clearPhone();window.hpDual?.stop();stopWatch();resetSearch();sessionGeneration++;if(config)remove(sessionKey());session=null;panel=null;panels=[];screen("auth");setMode(false);}
 async function refreshToken(force=false){
   if(!session)throw new ApiError("Sign in first.",401);
   if(!force&&session.expires>Date.now()+60000)return session.access_token;
@@ -209,6 +209,48 @@ function renderPanel(){
   $("pc-camera-dot").classList.toggle("live",!!pcLive);
   refreshControls();
 }
+function clearSpotify(){
+  $("sp-player").replaceChildren();
+  $("sp-actions").hidden=true;
+  $("sp-open").removeAttribute("href");
+  $("sp-query").value="";
+  $("sp-go").textContent="Open player";
+  $("sp-note").textContent="Paste a Spotify link or enter a search to open in Spotify.";
+}
+function spotifyTarget(value){
+  const q=value.trim();
+  if(!q)return null;
+  let path;
+  if(/^spotify:/i.test(q))path=q.slice(8).replaceAll(":","/");
+  else if(/^(?:https?:|open\.spotify\.com\/)/i.test(q)){
+    let url;
+    try{url=new URL(/^open\./i.test(q)?"https://"+q:q);}catch{return null;}
+    if(url.origin!=="https://open.spotify.com"||url.username||url.password)return null;
+    path=url.pathname.replace(/^\/(?:intl-[a-z-]+\/)?(?:embed\/)?/i,"").replace(/\/$/,"");
+  }else return /^[\w+.-]+:|^\/\//.test(q)?null:{search:encodeURIComponent(q)};
+  return /^(track|album|playlist|artist|show|episode)\/[a-zA-Z0-9]{22}$/.test(path)?{path}:null;
+}
+function openSpotify(){
+  const target=spotifyTarget($("sp-query").value);
+  if(!target){$("sp-note").textContent="Enter a search or use a full open.spotify.com share link.";return;}
+  const root="https://open.spotify.com/";
+  if(target.search){window.open(root+"search/"+target.search,"_blank","noopener,noreferrer");return;}
+  const frame=document.createElement("iframe");
+  frame.title="Spotify player";
+  frame.allow="autoplay; encrypted-media; fullscreen; picture-in-picture";
+  frame.referrerPolicy="no-referrer";
+  frame.src=root+"embed/"+target.path;
+  $("sp-player").replaceChildren(frame);
+  $("sp-actions").hidden=false;
+  $("sp-open").href=root+target.path;
+  $("sp-note").textContent="If the player is unavailable, open the link in Spotify.";
+}
+$("sp-query").addEventListener("input",()=>{
+  $("sp-go").textContent=spotifyTarget($("sp-query").value)?.search?"Search on Spotify ↗":"Open player";
+});
+$("sp-query").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing)openSpotify();});
+$("sp-go").addEventListener("click",openSpotify);
+$("sp-stop").addEventListener("click",clearSpotify);
 function nav(name){
   if(name!=="security")stopWatch();
   if(name!=="media")resetSearch();
